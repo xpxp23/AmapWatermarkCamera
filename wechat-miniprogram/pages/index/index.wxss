@@ -1,4 +1,4 @@
-/* 极速高德水印相机 v2.0 · 清爽轻盈日间极简风格（SVG 线性图标 + 双列可视化水印选择 + 开关清单编辑） */
+/* 极速高德水印相机 v2.5 · 清爽轻盈日间极简风格（画幅对齐 + 质感主题缩略映射 + 口令分享） */
 
 .page-root {
   width: 100vw;
@@ -10,7 +10,7 @@
   overflow: hidden;
 }
 
-/* ==================== 统一纯 SVG 线性图标（适配浅色/高亮态） ==================== */
+/* ==================== 统一纯 SVG 线性图标 ==================== */
 .ico {
   width: 30rpx;
   height: 30rpx;
@@ -115,7 +115,7 @@
 .top-bar {
   background-color: var(--bg-surface);
   padding-left: 24rpx;
-  padding-bottom: 14rpx;
+  padding-bottom: 12rpx;
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -156,15 +156,29 @@
   color: var(--text-primary);
 }
 
-/* ==================== 2. 沉浸式取景器 ==================== */
+/* ==================== 2. 沉浸式中央取景器 ==================== */
 .viewfinder-wrap {
   flex: 1;
-  margin: 0 14rpx;
+  min-height: 0;
+  width: 100%;
+  padding: 4rpx 14rpx;
+  box-sizing: border-box;
+  background-color: #f5f6f8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.viewfinder-stage {
+  width: 100%;
+  height: 100%;
   border-radius: 28rpx;
   position: relative;
   overflow: hidden;
   background-color: #111827;
   box-shadow: 0 8rpx 24rpx rgba(15, 23, 42, 0.08);
+  transition: width 0.18s ease, height 0.18s ease;
 }
 
 .camera-view {
@@ -299,7 +313,6 @@
   pointer-events: none;
 }
 
-/* 顶部悬浮状态栏（轻玻璃感，保持在摄影画面上高对比清晰） */
 .hud-top-stack {
   position: absolute;
   top: 18rpx;
@@ -311,6 +324,11 @@
   gap: 10rpx;
   z-index: 10;
   pointer-events: none;
+}
+
+.hud-top-stack.compact {
+  top: 12rpx;
+  gap: 6rpx;
 }
 
 .gps-pill {
@@ -420,7 +438,7 @@
   pointer-events: none;
 }
 
-/* 好友分享位置横幅（清透白底卡片） */
+/* 好友分享位置 / 水印配置横幅 */
 .shared-jump-banner {
   position: absolute;
   top: 90rpx;
@@ -501,6 +519,14 @@
   align-items: center;
 }
 
+.zoom-bar-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14rpx;
+  margin-bottom: 18rpx;
+}
+
 .zoom-bar {
   display: inline-flex;
   align-items: center;
@@ -508,7 +534,6 @@
   background-color: #f3f4f6;
   border-radius: 999rpx;
   padding: 6rpx;
-  margin-bottom: 18rpx;
 }
 
 .zoom-chip {
@@ -528,6 +553,24 @@
   color: #111827;
   font-weight: 700;
   box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.1);
+}
+
+.aspect-pill {
+  height: 54rpx;
+  line-height: 54rpx;
+  padding: 0 20rpx;
+  border-radius: 999rpx;
+  background-color: #f3f4f6;
+  color: #4b5563;
+  font-size: 21rpx;
+  font-weight: 600;
+  border: 1rpx solid #e5e7eb;
+}
+
+.aspect-pill.active {
+  background-color: #eff6ff;
+  color: #2563eb;
+  border-color: #93c5fd;
 }
 
 .bottom-bar {
@@ -576,22 +619,27 @@
   background-color: #f3f4f6;
 }
 
-.thumb-count-badge {
+.thumb-count-badge,
+.wm-mode-pill {
   position: absolute;
   top: -8rpx;
-  right: -10rpx;
+  right: -12rpx;
   min-width: 34rpx;
   height: 34rpx;
   line-height: 34rpx;
-  padding: 0 8rpx;
+  padding: 0 9rpx;
   border-radius: 17rpx;
   background-color: #2563eb;
   color: #ffffff;
-  font-size: 19rpx;
+  font-size: 18rpx;
   font-weight: 700;
   text-align: center;
   box-sizing: border-box;
   border: 2rpx solid #ffffff;
+}
+
+.wm-mode-pill.off {
+  background-color: #6b7280;
 }
 
 .dock-label {
@@ -630,6 +678,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow: inset 0 2rpx 6rpx rgba(255, 255, 255, 0.22);
 }
 
 .shutter-outer.counting .shutter-inner {
@@ -699,7 +748,6 @@
   justify-content: center;
 }
 
-/* 设置工具单入口卡片 */
 .tool-single-entry {
   display: flex;
   align-items: center;
@@ -746,7 +794,6 @@
   margin-top: 4rpx;
 }
 
-/* 通用表单、按钮、标签 */
 .setting-section-label {
   font-size: 22rpx;
   font-weight: 600;
@@ -819,6 +866,9 @@
   border: 1rpx solid #e5e7eb;
   border-radius: 999rpx;
   padding: 10rpx 22rpx;
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
 }
 
 .quick-chip.active {
@@ -834,6 +884,12 @@
   border-color: #fecaca;
 }
 
+.chip-del-x {
+  font-size: 20rpx;
+  color: #9ca3af;
+  padding-left: 6rpx;
+}
+
 .input-group {
   margin-bottom: 14rpx;
 }
@@ -843,6 +899,14 @@
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8rpx;
+  gap: 10rpx;
+}
+
+.label-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  flex-shrink: 0;
 }
 
 .input-label {
@@ -860,11 +924,11 @@
 }
 
 .btn-pick-name-only {
-  font-size: 22rpx;
+  font-size: 21rpx;
   font-weight: 600;
   color: #2563eb;
   background-color: #eff6ff;
-  padding: 6rpx 16rpx;
+  padding: 6rpx 14rpx;
   border-radius: 999rpx;
 }
 
@@ -985,7 +1049,9 @@
 
 .btn-sub::after,
 .btn-sub-full::after,
-.btn-confirm::after {
+.btn-confirm::after,
+.preset-save-cta::after,
+.preset-import-cta::after {
   border: none;
 }
 
@@ -1016,7 +1082,6 @@
   box-shadow: 0 -12rpx 36rpx rgba(15, 23, 42, 0.14);
 }
 
-/* View 1 顶栏：左 无水印 | 中 全部/常用 | 右 关闭 */
 .wm-picker-header {
   height: 92rpx;
   padding: 0 24rpx;
@@ -1084,16 +1149,15 @@
   background-color: #2563eb;
 }
 
-/* 筛选条 + 搜水印 */
 .wm-filter-strip {
   width: 100%;
+  height: 82rpx;
   white-space: nowrap;
   padding: 14rpx 22rpx;
   box-sizing: border-box;
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 12rpx;
   flex-shrink: 0;
 }
 
@@ -1145,7 +1209,6 @@
   padding: 6rpx 10rpx;
 }
 
-/* 双列模板缩略图网格 */
 .wm-picker-scroll {
   flex: 1;
   height: 1px;
@@ -1217,7 +1280,7 @@
   z-index: 5;
 }
 
-/* 5 套微缩预览排版 */
+/* 5 套微缩预览（支持 dark / light / clean 三质感同步展示） */
 .mini-wm {
   width: 100%;
   box-sizing: border-box;
@@ -1277,12 +1340,35 @@
   text-overflow: ellipsis;
 }
 
+.mini-0-coord.light {
+  background-color: rgba(255, 255, 255, 0.92);
+}
+
+.mini-0-coord.clean {
+  background-color: transparent;
+}
+
 .mini-1,
 .mini-4 {
   background-color: rgba(15, 23, 42, 0.78);
   border-left: 4rpx solid;
   border-radius: 10rpx;
   padding: 10rpx;
+}
+
+.mini-1.light,
+.mini-4.light,
+.mini-2.light,
+.mini-3-bar.light {
+  background-color: rgba(255, 255, 255, 0.92);
+}
+
+.mini-1.clean,
+.mini-4.clean,
+.mini-2.clean,
+.mini-3-bar.clean {
+  background-color: transparent;
+  text-shadow: 0 2rpx 6rpx rgba(0, 0, 0, 0.85);
 }
 
 .mini-1-hd {
@@ -1305,6 +1391,21 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.mini-1.light .mini-1-title,
+.mini-1.light .mini-1-line,
+.mini-2.light .mini-2-val,
+.mini-3-bar.light .mini-3-poi,
+.mini-4.light .mini-4-hd,
+.mini-4.light .mini-4-v {
+  color: #111827;
+}
+
+.mini-1.light .mini-1-line.muted,
+.mini-2.light .mini-2-lbl,
+.mini-3-bar.light .mini-3-ts {
+  color: #6b7280;
 }
 
 .mini-1-line {
@@ -1338,6 +1439,10 @@
   text-overflow: ellipsis;
 }
 
+.mini-2.light .mini-2-hd {
+  border-bottom-color: rgba(15, 23, 42, 0.1);
+}
+
 .mini-2-cells {
   display: flex;
 }
@@ -1352,6 +1457,10 @@
 .mini-2-cell.border-l {
   border-left: 1rpx solid rgba(255, 255, 255, 0.16);
   padding-left: 8rpx;
+}
+
+.mini-2.light .mini-2-cell.border-l {
+  border-left-color: rgba(15, 23, 42, 0.1);
 }
 
 .mini-2-lbl {
@@ -1413,6 +1522,10 @@
   margin-bottom: 4rpx;
 }
 
+.mini-4.light .mini-4-hd {
+  border-bottom-color: rgba(15, 23, 42, 0.1);
+}
+
 .mini-4-row {
   display: flex;
   gap: 8rpx;
@@ -1432,7 +1545,6 @@
   text-overflow: ellipsis;
 }
 
-/* 选中悬浮编辑按钮（参考图 1） */
 .tpl-selected-overlay {
   position: absolute;
   left: 0;
@@ -1476,7 +1588,7 @@
 }
 
 .preset-empty-box {
-  padding: 48rpx 24rpx;
+  padding: 40rpx 20rpx;
   text-align: center;
 }
 
@@ -1493,21 +1605,33 @@
   line-height: 1.6;
 }
 
-.preset-save-cta {
+.preset-empty-btns {
   margin-top: 24rpx;
-  display: inline-block;
-  padding: 0 36rpx;
-  height: 76rpx;
-  line-height: 76rpx;
-  border-radius: 999rpx;
-  background-color: #2563eb;
-  color: #ffffff;
-  font-size: 25rpx;
-  font-weight: 600;
+  display: flex;
+  justify-content: center;
+  gap: 16rpx;
 }
 
-.preset-save-cta::after {
-  border: none;
+.preset-save-cta,
+.preset-import-cta {
+  display: inline-block;
+  padding: 0 32rpx;
+  height: 74rpx;
+  line-height: 74rpx;
+  border-radius: 999rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  margin: 0;
+}
+
+.preset-save-cta {
+  background-color: #2563eb;
+  color: #ffffff;
+}
+
+.preset-import-cta {
+  background-color: #f3f4f6;
+  color: #374151;
 }
 
 .preset-add-card {
@@ -1536,7 +1660,7 @@
   margin-top: 8rpx;
 }
 
-/* ==================== View 2：编辑水印开关列表（参考图 2） ==================== */
+/* ==================== View 2：编辑水印开关列表 & 行内快选条 ==================== */
 .wm-editor-header {
   height: 92rpx;
   padding: 0 24rpx;
@@ -1593,14 +1717,22 @@
   box-sizing: border-box;
 }
 
+.wm-edit-group {
+  border-bottom: 1rpx solid #f1f5f9;
+}
+
 .wm-edit-row {
-  min-height: 96rpx;
+  min-height: 94rpx;
   display: flex;
   align-items: center;
   justify-content: space-between;
   border-bottom: 1rpx solid #f1f5f9;
   padding: 10rpx 4rpx;
   box-sizing: border-box;
+}
+
+.wm-edit-row.no-border {
+  border-bottom: none;
 }
 
 .wm-row-switch-wrap {
@@ -1634,7 +1766,7 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  padding-right: 12rpx;
+  padding-right: 10rpx;
 }
 
 .wm-row-body.muted .wm-row-lbl,
@@ -1658,26 +1790,76 @@
   text-overflow: ellipsis;
 }
 
+.wm-inline-plus1 {
+  font-size: 20rpx;
+  font-weight: 700;
+  color: #2563eb;
+  background-color: #eff6ff;
+  border: 1rpx solid #bfdbfe;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  margin-right: 8rpx;
+  flex-shrink: 0;
+}
+
+.wm-inline-poi-strip {
+  width: 100%;
+  height: 58rpx;
+  white-space: nowrap;
+  padding: 0 4rpx 14rpx 96rpx;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.wm-inline-poi-pill {
+  display: inline-block;
+  font-size: 21rpx;
+  color: #4b5563;
+  background-color: #f3f4f6;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  margin-right: 10rpx;
+  flex-shrink: 0;
+}
+
+.wm-inline-poi-pill.active {
+  background-color: #eff6ff;
+  color: #2563eb;
+  font-weight: 600;
+}
+
 .wm-editor-footer {
-  padding: 16rpx 24rpx calc(20rpx + env(safe-area-inset-bottom));
+  padding: 16rpx 22rpx calc(20rpx + env(safe-area-inset-bottom));
   border-top: 1rpx solid #eaedf2;
   background-color: #ffffff;
   display: flex;
   align-items: center;
-  gap: 16rpx;
+  gap: 12rpx;
   flex-shrink: 0;
 }
 
 .wm-btn-secondary {
   height: 82rpx;
   line-height: 82rpx;
-  padding: 0 32rpx;
+  padding: 0 24rpx;
   border-radius: 18rpx;
   background-color: #f3f4f6;
   color: #374151;
-  font-size: 27rpx;
+  font-size: 25rpx;
   font-weight: 600;
   flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.share-btn-reset {
+  margin: 0;
+  border: none;
+}
+
+.share-btn-reset::after {
+  border: none;
 }
 
 .wm-btn-primary {

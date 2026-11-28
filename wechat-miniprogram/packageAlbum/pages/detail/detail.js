@@ -1,8 +1,8 @@
 /**
- * 极速高德水印相机 v2.0 · 独立相册分包 · 照片详情与无损重绘页 (packageAlbum/pages/detail)
- * - 全屏 <swiper> 左右滑切，点击大图调用 wx.previewImage 双指缩放
- * - 底部悬浮 4 键栏：导航 | 转发 | 改水印/加水印/已锁 | 详情
- * - 独立无损重绘编辑器：使用深拷贝 editDraft，保存前接入云内容安全校验 (msgSecCheck v2)
+ * 极速高德水印相机 v2.5 · 独立相册分包 · 照片详情与实时预览重绘工作室
+ * v2.5 升级：
+ * - 上方实时显示原图叠加 <watermark-overlay> 草稿效果 + 下方 3 Tab 清爽编辑
+ * - 支持历史照片时间戳实时同步预览与质感主题 (dark / light / clean) 切换
  */
 
 const {
@@ -27,6 +27,47 @@ const { saveImageToAlbumWithPermission } = require('../../../utils/privacy.js');
 const { removeOfflinePhoto } = require('../../../utils/offline_queue.js');
 
 const TPL_NAMES = ['大字时间', '巡检卡片', '网格测绘', '胶片底栏', '标准台账'];
+const ACCENT_PALETTE = [
+  { name: '天际蓝', hex: '#38bdf8' },
+  { name: '翡翠绿', hex: '#34d399' },
+  { name: '琥珀金', hex: '#fbbf24' },
+  { name: '珊瑚红', hex: '#f87171' }
+];
+
+function computeDraftDerivedPreview(draft) {
+  const nowObj = new Date();
+  const pad2 = n => (n < 10 ? '0' + n : '' + n);
+  const todayStr = `${nowObj.getFullYear()}-${pad2(nowObj.getMonth() + 1)}-${pad2(nowObj.getDate())}`;
+  const dateStr = (draft.editDatePart || draft.dateOnlyStr || todayStr).trim();
+  const hmStr = (draft.editTimeHm || draft.hm || '09:20').trim();
+  const secNum = Math.min(59, Math.max(0, parseInt(draft.editTimeSec, 10) || 0));
+  const secStr = secNum < 10 ? '0' + secNum : '' + secNum;
+  const parsedDate = new Date(`${dateStr.replace(/-/g, '/')} ${hmStr}:${secStr}`);
+  const weeks = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+  const weekStr = isNaN(parsedDate.getTime()) ? draft.weekStr || '星期二' : weeks[parsedDate.getDay()];
+  const hmsStr = `${hmStr}:${secStr}`;
+  const fullTsStr = `${dateStr} ${hmsStr}`;
+  const dateWeekStr = `${dateStr} ${weekStr}`;
+
+  const rawLat = parseFloat(draft.editGcjLat);
+  const rawLon = parseFloat(draft.editGcjLon);
+  const lat = !isNaN(rawLat) ? Number(rawLat.toFixed(6)) : Number(draft.gcjLat) || 0;
+  const lon = !isNaN(rawLon) ? Number(rawLon.toFixed(6)) : Number(draft.gcjLon) || 0;
+  const wgs = gcj02ToWgs84(lat, lon);
+  const azDeg = ((Math.round(Number(draft.editAzimuthDeg) || 0) % 360) + 360) % 360;
+
+  return {
+    hmsPreview: hmsStr,
+    weekPreview: weekStr,
+    dateWeekPreview: dateWeekStr,
+    fullTsPreview: fullTsStr,
+    previewGcjLat: lat,
+    previewGcjLon: lon,
+    previewWgsLat: wgs.lat,
+    previewWgsLon: wgs.lon,
+    azimuthTextPreview: formatAzimuthText(azDeg)
+  };
+}
 
 Page({
   data: {
@@ -34,11 +75,13 @@ Page({
     menuBtnHeight: 32,
     menuBtnRightSpace: 104,
     tplNames: TPL_NAMES,
+    accentColors: ACCENT_PALETTE,
     photos: [],
     currentIndex: 0,
     currentPhoto: null,
     showDetailDrawer: false,
     showEditDrawer: false,
+    editTab: 'style',
     editDraft: null
   },
 
@@ -170,7 +213,7 @@ Page({
     });
   },
 
-  // ==================== 独立无损重绘（深拷贝草稿，绝不污染全局相机配置） ====================
+  // ==================== v2.5 实时预览式无损重绘 ====================
   openEditDrawer() {
     const cur = this.data.currentPhoto;
     if (!cur || !cur.cfg) return;
@@ -186,7 +229,7 @@ Page({
     if (!cur.rawPath) {
       wx.showModal({
         title: '无损底图已回收',
-        content: '该照片的无损底图已超出最近 25 张保留窗口或已被手动清理，当前仅保留高清水印成品，暂不支持无损重绘。',
+        content: '该照片的无损底图已超出最近 30 张保留窗口或已被手动清理，当前仅保留高清水印成品，暂不支持无损重绘。',
         showCancel: false,
         confirmText: '我知道了'
       });
@@ -206,8 +249,22 @@ Page({
           ? cloned.fullTs.slice(17, 19)
           : '00';
 
-    const editDraft = {
+    const draftBase = {
       ...cloned,
+      cardTheme: cloned.cardTheme || 'dark',
+      bgAlphaMode: cloned.bgAlphaMode !== undefined ? Number(cloned.bgAlphaMode) : 1,
+      accentColorIndex: Number(cloned.accentColorIndex) || 0,
+      accentHex: cloned.accentHex || '#38bdf8',
+      fontScale: Number(cloned.fontScale) || 1,
+      showTime: cloned.showTime !== false,
+      showLoc: cloned.showLoc !== false,
+      showCoords: cloned.showCoords !== false,
+      showCoordTag: cloned.showCoordTag !== false,
+      showAccuracy: cloned.showAccuracy !== false,
+      showAddress: Boolean(cloned.showAddress),
+      showNote: cloned.showNote !== false,
+      showEnv: Boolean(cloned.showEnv),
+      showQr: cloned.showQr !== false,
       editDatePart: datePart,
       editTimeHm: hmPart,
       editTimeSec: secPart,
@@ -219,9 +276,15 @@ Page({
       showBottomScrim: Boolean(cloned.showBottomScrim)
     };
 
+    const editDraft = {
+      ...draftBase,
+      ...computeDraftDerivedPreview(draftBase)
+    };
+
     this.setData({
       showDetailDrawer: false,
       showEditDrawer: true,
+      editTab: 'style',
       editDraft
     });
   },
@@ -230,15 +293,48 @@ Page({
     this.setData({ showEditDrawer: false, editDraft: null });
   },
 
+  switchEditTab(e) {
+    const tab = e.currentTarget.dataset.tab || 'style';
+    this.setData({ editTab: tab });
+  },
+
+  _syncDraftPreview(updatedDraft) {
+    const nextDraft = {
+      ...updatedDraft,
+      ...computeDraftDerivedPreview(updatedDraft)
+    };
+    this.setData({ editDraft: nextDraft });
+  },
+
   onDraftFieldInput(e) {
     const field = e.currentTarget.dataset.field;
     if (!field || !this.data.editDraft) return;
-    this.setData({ [`editDraft.${field}`]: e.detail.value });
+    const next = { ...this.data.editDraft, [field]: e.detail.value };
+    this._syncDraftPreview(next);
   },
 
   onDraftSelectTemplate(e) {
     const idx = Number(e.currentTarget.dataset.idx) || 0;
     this.setData({ 'editDraft.styleTemplate': idx });
+  },
+
+  onDraftSelectTheme(e) {
+    const theme = e.currentTarget.dataset.theme || 'dark';
+    this.setData({ 'editDraft.cardTheme': theme });
+  },
+
+  onDraftSelectColor(e) {
+    const idx = Number(e.currentTarget.dataset.idx) || 0;
+    const pal = ACCENT_PALETTE[idx] || ACCENT_PALETTE[0];
+    this.setData({
+      'editDraft.accentColorIndex': idx,
+      'editDraft.accentHex': pal.hex
+    });
+  },
+
+  onDraftSelectScale(e) {
+    const scale = Number(e.currentTarget.dataset.scale) || 1;
+    this.setData({ 'editDraft.fontScale': scale });
   },
 
   onDraftSelectCoordSys(e) {
@@ -261,18 +357,17 @@ Page({
       latitude: parseFloat(d.editGcjLat) || Number(d.gcjLat) || 39.908823,
       longitude: parseFloat(d.editGcjLon) || Number(d.gcjLon) || 116.39747,
       success: res => {
-        const gcjLat = Number(res.latitude.toFixed(6));
-        const gcjLon = Number(res.longitude.toFixed(6));
-        const patch = {
-          'editDraft.editGcjLat': String(gcjLat),
-          'editDraft.editGcjLon': String(gcjLon)
+        const next = {
+          ...d,
+          editGcjLat: String(Number(res.latitude.toFixed(6))),
+          editGcjLon: String(Number(res.longitude.toFixed(6)))
         };
-        if (res.name) patch['editDraft.shortPoi'] = res.name;
+        if (res.name) next.shortPoi = res.name;
         if (res.address) {
-          patch['editDraft.fullAddr'] = res.address;
-          patch['editDraft.showAddress'] = true;
+          next.fullAddr = res.address;
+          next.showAddress = true;
         }
-        this.setData(patch);
+        this._syncDraftPreview(next);
         wx.showToast({ title: '已填入地图坐标', icon: 'none' });
       }
     });
@@ -280,12 +375,14 @@ Page({
 
   restoreDraftOrigCoord() {
     const cur = this.data.currentPhoto;
-    if (!cur || !cur.cfg) return;
+    const d = this.data.editDraft;
+    if (!cur || !cur.cfg || !d) return;
     const origLat = cur.cfg.origGcjLat !== undefined ? cur.cfg.origGcjLat : cur.cfg.gcjLat;
     const origLon = cur.cfg.origGcjLon !== undefined ? cur.cfg.origGcjLon : cur.cfg.gcjLon;
-    this.setData({
-      'editDraft.editGcjLat': String(origLat),
-      'editDraft.editGcjLon': String(origLon)
+    this._syncDraftPreview({
+      ...d,
+      editGcjLat: String(origLat),
+      editGcjLon: String(origLon)
     });
     wx.showToast({ title: '已恢复拍摄瞬间原始坐标', icon: 'none' });
   },
@@ -328,33 +425,18 @@ Page({
       }
     }
 
-    const rawLat = parseFloat(d.editGcjLat);
-    const rawLon = parseFloat(d.editGcjLon);
-    const newGcjLat = !isNaN(rawLat) ? Number(rawLat.toFixed(6)) : cur.cfg.gcjLat;
-    const newGcjLon = !isNaN(rawLon) ? Number(rawLon.toFixed(6)) : cur.cfg.gcjLon;
-    const newWgs = gcj02ToWgs84(newGcjLat, newGcjLon);
-
-    const nowObj2 = new Date();
-    const pad2b = n => (n < 10 ? '0' + n : '' + n);
-    const todayStr = `${nowObj2.getFullYear()}-${pad2b(nowObj2.getMonth() + 1)}-${pad2b(nowObj2.getDate())}`;
-    const dateStr = (d.editDatePart || cur.cfg.dateOnlyStr || todayStr).trim();
-    const hmStr = (d.editTimeHm || cur.cfg.hm || '09:20').trim();
-    const secNum = Math.min(59, Math.max(0, parseInt(d.editTimeSec, 10) || 0));
-    const secStr = secNum < 10 ? '0' + secNum : '' + secNum;
-    const parsedDate = new Date(`${dateStr.replace(/-/g, '/')} ${hmStr}:${secStr}`);
-    const weeks = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
-    const weekStr = isNaN(parsedDate.getTime()) ? cur.cfg.weekStr || '星期二' : weeks[parsedDate.getDay()];
-    const hmsStr = `${hmStr}:${secStr}`;
-    const fullTsStr = `${dateStr} ${hmsStr}`;
-    const dateWeekStr = `${dateStr} ${weekStr}`;
-
-    const azDeg = ((Math.round(Number(d.editAzimuthDeg) || 0) % 360) + 360) % 360;
+    const derived = computeDraftDerivedPreview(d);
     const updatedCfg = {
       ...cur.cfg,
       noWatermark: false,
       antiTamperMode: false,
       antiTamperHash: '',
       styleTemplate: d.styleTemplate,
+      cardTheme: d.cardTheme || 'dark',
+      bgAlphaMode: d.bgAlphaMode !== undefined ? Number(d.bgAlphaMode) : 1,
+      accentColorIndex: Number(d.accentColorIndex) || 0,
+      accentHex: d.accentHex || '#38bdf8',
+      fontScale: Number(d.fontScale) || 1,
       showBottomScrim: Boolean(d.showBottomScrim),
       coordSys: d.coordSys || 'WGS-84',
       useDms: Boolean(d.useDms),
@@ -362,23 +444,27 @@ Page({
       shortPoi: d.shortPoi || '实拍点位',
       fullAddr: d.fullAddr || '',
       note: d.note || '',
-      hasRealFix: Boolean(cur.cfg.hasRealFix || (newGcjLat !== 0 || newGcjLon !== 0)),
+      hasRealFix: Boolean(cur.cfg.hasRealFix || (derived.previewGcjLat !== 0 || derived.previewGcjLon !== 0)),
       isManualCoord: true,
-      gcjLat: newGcjLat,
-      gcjLon: newGcjLon,
-      wgsLat: newWgs.lat,
-      wgsLon: newWgs.lon,
-      dateOnlyStr: dateStr,
-      hm: hmStr,
-      hms: hmsStr,
-      weekStr,
-      dateWeek: dateWeekStr,
-      fullTs: fullTsStr,
+      gcjLat: derived.previewGcjLat,
+      gcjLon: derived.previewGcjLon,
+      wgsLat: derived.previewWgsLat,
+      wgsLon: derived.previewWgsLon,
+      dateOnlyStr: d.editDatePart || cur.cfg.dateOnlyStr || derived.fullTsPreview.slice(0, 10),
+      hm: d.editTimeHm || cur.cfg.hm || derived.hmsPreview.slice(0, 5),
+      hms: derived.hmsPreview,
+      weekStr: derived.weekPreview,
+      dateWeek: derived.dateWeekPreview,
+      fullTs: derived.fullTsPreview,
       altitude: String(d.editAltitude !== undefined ? d.editAltitude : (cur.cfg.altitude || '')),
-      azimuthDeg: azDeg,
-      azimuthText: formatAzimuthText(azDeg),
+      azimuthDeg: ((Math.round(Number(d.editAzimuthDeg) || 0) % 360) + 360) % 360,
+      azimuthText: derived.azimuthTextPreview,
       accuracy: String(d.editAccuracy !== undefined ? d.editAccuracy : (cur.cfg.accuracy || '')),
+      showTime: d.showTime !== false,
+      showLoc: d.showLoc !== false,
+      showCoords: d.showCoords !== false,
       showAddress: Boolean(d.showAddress),
+      showNote: d.showNote !== false,
       showEnv: Boolean(d.showEnv),
       showQr: d.showQr !== false,
       bottomRight: Boolean(d.bottomRight)
@@ -432,7 +518,7 @@ Page({
     const cur = this.data.currentPhoto;
     if (!cur || !cur.cfg) {
       return {
-        title: '极速高德水印相机 v2.0',
+        title: '极速高德水印相机 v2.5',
         path: '/pages/index/index'
       };
     }

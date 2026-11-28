@@ -1,5 +1,5 @@
 /**
- * 极速高德水印相机 v1.0 · 小程序入口
+ * 极速高德水印相机 v2.5 · 小程序入口
  * 支持热启动参数消费、冷启动异步孤儿文件 GC、离线拍摄队列监听与权威授时
  */
 
@@ -8,7 +8,7 @@ const { initCloudSecurity } = require('./utils/sec_check.js');
 
 App({
   globalData: {
-    version: '1.0',
+    version: '2.5',
     sharedLocationPayload: null,
     launchQuery: null,
     photosDirty: false,

@@ -10,8 +10,8 @@ const STORAGE_KEY_PHOTOS = 'amap_wm_wx_photos_v1_0';
 const LEGACY_CFG_KEYS = ['amap_wm_wx_cfg_v9_0', 'amap_wm_wx_cfg_v8_0', 'amap_wm_wx_cfg_v7_1'];
 const LEGACY_PHOTO_KEYS = ['amap_wm_wx_photos_v9_0', 'amap_wm_wx_photos_v8_0', 'amap_wm_wx_photos_v7_1'];
 
-const MAX_PHOTOS = 120;
-const MAX_RAW_ORIGINALS = 25;
+const MAX_PHOTOS = 180;
+const MAX_RAW_ORIGINALS = 30;
 const STORAGE_QUOTA_BYTES = 200 * 1024 * 1024;
 
 let _photosCache = null;

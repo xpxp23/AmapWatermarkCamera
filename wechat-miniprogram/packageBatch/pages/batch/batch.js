@@ -1,8 +1,7 @@
 /**
- * 极速高德水印相机 v2.0 · 批量相册加水印分包页面
- * - 选图阶段自动通过云函数 secCheck (imgSecCheck) 进行图片安全合规检测
- * - 选图瞬间解析 64KB EXIF，优先 EXIF 模式下自动按每张照片自身 EXIF 坐标识别周边 POI
- * - 开始队列前通过云函数 secCheck (msgSecCheck v2) 校验用户输入点位与备注文本
+ * 极速高德水印相机 v2.5 · 批量相册加水印分包页面
+ * - 继承相机当前模板与质感主题 (dark / light / clean)，支持处理前「预览首图」核验效果
+ * - 选图与队列运行前执行云安全内容合规校验 (imgSecCheck + msgSecCheck v2)
  */
 
 const { getTimeStrings } = require('../../../utils/coord_qr.js');
@@ -48,6 +47,7 @@ Page({
     menuBtnRightSpace: 104,
     tplNames: TPL_NAMES,
     styleTemplate: 0,
+    cardTheme: 'dark',
     showBottomScrim: false,
     useExifPriority: true,
     shortPoi: '',
@@ -66,6 +66,7 @@ Page({
   onLoad(query) {
     this._cancelRequested = false;
     this._userEditedPoi = false;
+    this._previewTempPath = '';
     this._baseCfg = this.loadBaseWatermarkConfig();
 
     let menuBtnTop = 48;
@@ -89,6 +90,7 @@ Page({
       menuBtnHeight,
       menuBtnRightSpace,
       styleTemplate: this._baseCfg.styleTemplate || 0,
+      cardTheme: this._baseCfg.cardTheme || 'dark',
       showBottomScrim: Boolean(this._baseCfg.showBottomScrim),
       shortPoi: this._baseCfg.shortPoi || '',
       note: this._baseCfg.note || '',
@@ -102,6 +104,10 @@ Page({
 
   onUnload() {
     this._cancelRequested = true;
+    if (this._previewTempPath) {
+      tryUnlinkTemp(this._previewTempPath);
+      this._previewTempPath = '';
+    }
     try {
       wx.setKeepScreenOn({ keepScreenOn: false });
     } catch (e) {}
@@ -110,18 +116,22 @@ Page({
   loadBaseWatermarkConfig() {
     const app = getApp();
     if (app && app.globalData && app.globalData.liveConfigSnapshot) {
-      return { ...app.globalData.liveConfigSnapshot, noWatermark: false };
+      return { ...app.globalData.liveConfigSnapshot, noWatermark: false, aspectMode: 'full' };
     }
     const saved = loadUserConfig() || {};
     return {
       styleTemplate: saved.styleTemplate !== undefined ? Number(saved.styleTemplate) : 0,
+      cardTheme: saved.cardTheme || 'dark',
       noWatermark: false,
+      aspectMode: 'full',
       showBottomScrim: Boolean(saved.showBottomScrim),
       customTitle: saved.customTitle || '现场点位核验',
       coordSys: saved.coordSys || 'WGS-84',
       useDms: Boolean(saved.useDms),
+      accentColorIndex: Number(saved.accentColorIndex) || 0,
       accentHex: '#38bdf8',
       fontScale: Number(saved.fontScale) || 1,
+      bgAlphaMode: saved.bgAlphaMode !== undefined ? Number(saved.bgAlphaMode) : 1,
       cardBgRgba: 'rgba(11, 19, 43, 0.84)',
       hasRealFix: false,
       isManualCoord: false,
@@ -173,6 +183,12 @@ Page({
     if (this.data.isRunning) return;
     const idx = Number(e.currentTarget.dataset.idx) || 0;
     this.setData({ styleTemplate: idx });
+  },
+
+  selectCardTheme(e) {
+    if (this.data.isRunning) return;
+    const theme = e.currentTarget.dataset.theme || 'dark';
+    this.setData({ cardTheme: theme });
   },
 
   toggleExifMode() {
@@ -332,7 +348,9 @@ Page({
     return {
       ...base,
       noWatermark: false,
+      aspectMode: 'full',
       styleTemplate: this.data.styleTemplate,
+      cardTheme: this.data.cardTheme || 'dark',
       showBottomScrim: this.data.showBottomScrim,
       shortPoi,
       fullAddr,
@@ -352,6 +370,48 @@ Page({
       antiTamperMode: false,
       antiTamperHash: ''
     };
+  },
+
+  async previewFirstBatchItem() {
+    if (this.data.isRunning) return;
+    const first = (this.data.items || [])[0];
+    if (!first) {
+      wx.showToast({ title: '请先选择至少一张图片', icon: 'none' });
+      return;
+    }
+
+    const textsToCheck = [this.data.shortPoi, this.data.note].filter(Boolean);
+    if (textsToCheck.length > 0) {
+      wx.showLoading({ title: '安全合规校验中...' });
+      const txtSec = await checkTextsSecurity(textsToCheck, 3);
+      wx.hideLoading();
+      if (!txtSec.pass) {
+        showViolationModal(txtSec.message);
+        return;
+      }
+    }
+
+    wx.showLoading({ title: '生成首图预览...' });
+    try {
+      const fallbackCanvas = await this.getFallbackCanvasNode();
+      const cfg = await this.buildCfgForItem(first);
+      const out = await renderWatermarkToTempFile(first.path, cfg, {
+        fallbackCanvas,
+        generateThumb: false
+      });
+      if (this._previewTempPath) {
+        tryUnlinkTemp(this._previewTempPath);
+      }
+      this._previewTempPath = out.tempFilePath;
+      wx.hideLoading();
+      wx.previewImage({
+        current: out.tempFilePath,
+        urls: [out.tempFilePath]
+      });
+    } catch (err) {
+      wx.hideLoading();
+      wx.showToast({ title: (err && err.message) || '生成预览失败', icon: 'none' });
+    }
   },
 
   getFallbackCanvasNode() {

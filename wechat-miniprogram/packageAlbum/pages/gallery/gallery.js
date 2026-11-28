@@ -1,7 +1,9 @@
 /**
- * 极速高德水印相机 v2.0 · 独立相册分包 · 网格相册页 (packageAlbum/pages/gallery)
- * - 仅加载 240px 缩略图 thumbPath + lazy-load
- * - 顶部系统相册批量加水印入口 + 离线补签横幅 + 存储空间进度条
+ * 极速高德水印相机 v2.5 · 独立相册分包 · 网格与地图足迹相册 (packageAlbum/pages/gallery)
+ * v2.5 升级：
+ * - 新增「地图足迹」视图：原生高德点位聚合打点预览、点击标注卡片查看详情或一键导航
+ * - 多选「汇报/导出」支持生成外业图文汇报拼接长图 (保存相册)、CSV 表格及微信群简报
+ * - 修复底图清理提示读取 freedCount 字段
  */
 
 const {
@@ -11,9 +13,8 @@ const {
   estimateStorageUsage
 } = require('../../../utils/photo_store.js');
 
-const {
-  ensureAlbumWritePermission
-} = require('../../../utils/privacy.js');
+const { renderCollageReportToTempFile } = require('../../../utils/watermark_renderer.js');
+const { ensureAlbumWritePermission } = require('../../../utils/privacy.js');
 
 const {
   getOfflinePendingCount,
@@ -29,6 +30,50 @@ function saveOneToAlbum(filePath) {
       fail: err => reject(err)
     });
   });
+}
+
+function escapeCsvCell(val) {
+  const s = String(val === undefined || val === null ? '' : val).replace(/"/g, '""');
+  return `"${s}"`;
+}
+
+function buildMapFootprintData(photos) {
+  const markers = [];
+  const includePoints = [];
+  let activePhoto = null;
+  (photos || []).forEach((p, idx) => {
+    if (!p || !p.cfg) return;
+    const lat = Number(p.cfg.gcjLat);
+    const lon = Number(p.cfg.gcjLon);
+    if (isNaN(lat) || isNaN(lon) || (lat === 0 && lon === 0)) return;
+    if (!activePhoto) activePhoto = p;
+    markers.push({
+      id: idx,
+      photoId: p.id,
+      latitude: lat,
+      longitude: lon,
+      title: p.cfg.shortPoi || '实拍点位',
+      width: 28,
+      height: 28,
+      callout: {
+        content: `${p.cfg.shortPoi || '点位'}\n${p.cfg.hm || ''}`,
+        color: '#111827',
+        fontSize: 11,
+        borderRadius: 8,
+        bgColor: '#ffffff',
+        padding: 6,
+        display: idx === 0 ? 'ALWAYS' : 'BYCLICK'
+      }
+    });
+    includePoints.push({ latitude: lat, longitude: lon });
+  });
+  return {
+    markers,
+    includePoints,
+    centerLat: includePoints[0] ? includePoints[0].latitude : 39.908823,
+    centerLon: includePoints[0] ? includePoints[0].longitude : 116.39747,
+    activePhoto
+  };
 }
 
 function groupPhotosByDate(photos) {
@@ -69,16 +114,23 @@ Page({
     menuBtnTop: 48,
     menuBtnHeight: 32,
     menuBtnRightSpace: 104,
+    viewMode: 'grid', // 'grid' | 'map'
     photoCount: 0,
     dateGroups: [],
+    mapMarkers: [],
+    mapMarkerCount: 0,
+    mapIncludePoints: [],
+    mapCenterLat: 39.908823,
+    mapCenterLon: 116.39747,
+    activeMapPhoto: null,
     storage: {
       usedMB: '0.0',
       quotaMB: 200,
       percent: 0,
       photoCount: 0,
-      maxPhotos: 120,
+      maxPhotos: 180,
       rawCount: 0,
-      maxRaw: 25
+      maxRaw: 30
     },
     multiSelectMode: false,
     selectedMap: {},
@@ -114,9 +166,16 @@ Page({
     const photos = loadPhotos();
     this._allPhotos = photos;
     const dateGroups = groupPhotosByDate(photos);
+    const mapData = buildMapFootprintData(photos);
     this.setData({
       photoCount: photos.length,
       dateGroups,
+      mapMarkers: mapData.markers,
+      mapMarkerCount: mapData.markers.length,
+      mapIncludePoints: mapData.includePoints,
+      mapCenterLat: mapData.centerLat,
+      mapCenterLon: mapData.centerLon,
+      activeMapPhoto: mapData.activePhoto,
       selectedMap: {},
       selectedCount: 0,
       multiSelectMode: photos.length === 0 ? false : this.data.multiSelectMode,
@@ -129,6 +188,45 @@ Page({
 
   goBackCamera() {
     wx.navigateBack();
+  },
+
+  switchGalleryViewMode(e) {
+    const mode = e.currentTarget.dataset.mode || 'grid';
+    if (mode === this.data.viewMode) return;
+    this.setData({
+      viewMode: mode,
+      multiSelectMode: mode === 'map' ? false : this.data.multiSelectMode
+    });
+  },
+
+  onTapMapMarker(e) {
+    const markerId = Number(e.detail && e.detail.markerId);
+    const marker = (this.data.mapMarkers || []).find(m => m.id === markerId);
+    if (!marker) return;
+    const found = (this._allPhotos || []).find(p => p && p.id === marker.photoId);
+    if (found) {
+      this.setData({ activeMapPhoto: found });
+    }
+  },
+
+  openActiveMapPhotoDetail() {
+    const p = this.data.activeMapPhoto;
+    if (!p || !p.id) return;
+    wx.navigateTo({
+      url: `/packageAlbum/pages/detail/detail?id=${encodeURIComponent(p.id)}`
+    });
+  },
+
+  navigateActiveMapPhoto() {
+    const p = this.data.activeMapPhoto;
+    if (!p || !p.cfg) return;
+    wx.openLocation({
+      latitude: Number(p.cfg.gcjLat),
+      longitude: Number(p.cfg.gcjLon),
+      name: p.cfg.shortPoi || '实拍点位',
+      address: p.cfg.fullAddr || `高德 GCJ-02: ${p.cfg.gcjLat}, ${p.cfg.gcjLon}`,
+      scale: 18
+    });
   },
 
   toggleMultiSelect() {
@@ -195,9 +293,10 @@ Page({
       confirmColor: '#2563eb',
       success: res => {
         if (!res.confirm) return;
-        const cleared = clearAllRawOriginals();
+        const result = clearAllRawOriginals();
+        const freedCount = result && typeof result.freedCount === 'number' ? result.freedCount : 0;
         this.reloadGalleryData();
-        wx.showToast({ title: `已清理 ${cleared} 张无损底图`, icon: 'success' });
+        wx.showToast({ title: `已清理 ${freedCount} 张无损底图`, icon: 'success' });
       }
     });
   },
@@ -233,13 +332,91 @@ Page({
     wx.showToast({ title: `成功保存 ${ok} 张至系统相册`, icon: 'success' });
   },
 
+  openBatchExportMenu() {
+    const selected = this.getSelectedPhotos();
+    if (selected.length === 0) {
+      wx.showToast({ title: '请先勾选照片', icon: 'none' });
+      return;
+    }
+    wx.showActionSheet({
+      itemList: [
+        '生成图文汇报长图（保存相册）',
+        '导出 CSV 表格文本（剪贴板）',
+        '复制微信群汇报简报'
+      ],
+      success: res => {
+        if (res.tapIndex === 0) {
+          this.batchExportCollageReport();
+        } else if (res.tapIndex === 1) {
+          this.batchExportCsvText();
+        } else if (res.tapIndex === 2) {
+          this.batchExportLedgerText();
+        }
+      }
+    });
+  },
+
+  async batchExportCollageReport() {
+    const selected = this.getSelectedPhotos();
+    if (selected.length === 0) return;
+    const granted = await ensureAlbumWritePermission(true);
+    if (!granted) {
+      wx.showToast({ title: '请先授权相册写入权限', icon: 'none' });
+      return;
+    }
+    const capped = selected.slice(0, 9);
+    wx.showLoading({ title: `生成 ${capped.length} 张汇报长图...` });
+    try {
+      const fc = await this.getOfflineFallbackCanvas();
+      const out = await renderCollageReportToTempFile(capped, { fallbackCanvas: fc });
+      await saveOneToAlbum(out.tempFilePath);
+      wx.hideLoading();
+      wx.showToast({
+        title: selected.length > 9 ? '已保存前 9 张汇报长图至相册' : '图文汇报长图已存至系统相册',
+        icon: 'success'
+      });
+    } catch (err) {
+      wx.hideLoading();
+      wx.showToast({ title: (err && err.message) || '生成汇报长图失败', icon: 'none' });
+    }
+  },
+
+  batchExportCsvText() {
+    const selected = this.getSelectedPhotos();
+    if (selected.length === 0) return;
+    const rows = ['序号,拍摄时间,点位名称,高德GCJ02经度,高德GCJ02纬度,大地WGS84经度,大地WGS84纬度,坐标系,详细地址,备注,防伪状态'];
+    selected.forEach((p, idx) => {
+      const c = p.cfg || {};
+      const lockTag = c.antiTamperMode ? `防伪锁定:${(c.antiTamperHash || '').slice(0, 12)}` : (c.noWatermark ? '无水印' : '普通水印');
+      rows.push([
+        idx + 1,
+        escapeCsvCell(c.fullTs || ''),
+        escapeCsvCell(c.shortPoi || '实拍点位'),
+        c.gcjLon || 0,
+        c.gcjLat || 0,
+        c.wgsLon || 0,
+        c.wgsLat || 0,
+        escapeCsvCell(c.coordSys || 'WGS-84'),
+        escapeCsvCell(c.fullAddr || ''),
+        escapeCsvCell(c.note || ''),
+        escapeCsvCell(lockTag)
+      ].join(','));
+    });
+    wx.setClipboardData({
+      data: rows.join('\n'),
+      success: () => {
+        wx.showToast({ title: `已复制 ${selected.length} 条 CSV 表格数据`, icon: 'success' });
+      }
+    });
+  },
+
   batchExportLedgerText() {
     const selected = this.getSelectedPhotos();
     if (selected.length === 0) {
       wx.showToast({ title: '请先勾选照片', icon: 'none' });
       return;
     }
-    const lines = [`【极速高德水印相机 v2.0 · 批量外业台账 (${selected.length}条)】`];
+    const lines = [`【极速高德水印相机 v2.5 · 批量外业台账 (${selected.length}条)】`];
     selected.forEach((p, idx) => {
       const c = p.cfg || {};
       const lockTag = c.antiTamperMode

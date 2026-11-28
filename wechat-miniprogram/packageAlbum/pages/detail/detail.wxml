@@ -55,7 +55,7 @@
     </view>
   </view>
 
-  <!-- 清爽白底半屏详情抽屉（双坐标系、一键复制、保存相册与删除） -->
+  <!-- 清爽白底半屏详情抽屉 -->
   <view wx:if="{{showDetailDrawer && currentPhoto}}" class="drawer-mask" bindtap="closeDetailDrawer">
     <view class="drawer-card" catchtap="noop">
       <view class="drawer-handle"></view>
@@ -91,7 +91,7 @@
       </view>
 
       <view class="raw-hint">
-        {{currentPhoto.cfg.antiTamperMode ? '原片已开启防篡改锁定，禁止二次修改时间、坐标与备注' : (currentPhoto.rawPath ? (currentPhoto.cfg.noWatermark ? '拍摄时为无水印原图，点击底部「加水印」可随时补加水印' : '保留无损底图，点击底部「改水印」支持随时无损重绘') : '无损底图已回收（当前仅保留高清成品图）')}}
+        {{currentPhoto.cfg.antiTamperMode ? '原片已开启防篡改锁定，禁止二次修改时间、坐标与备注' : (currentPhoto.rawPath ? (currentPhoto.cfg.noWatermark ? '拍摄时为无水印原图，点击底部「加水印」可随时补加水印' : '保留无损底图，点击底部「改水印」支持实时预览与无损重绘') : '无损底图已回收（当前仅保留高清成品图）')}}
       </view>
 
       <view class="drawer-actions">
@@ -101,86 +101,197 @@
     </view>
   </view>
 
-  <!-- 独立无损重绘半屏抽屉（清爽日间白底，深拷贝 editDraft 不污染全局相机配置） -->
-  <view wx:if="{{showEditDrawer && editDraft}}" class="drawer-mask" bindtap="closeEditDrawer">
-    <view class="drawer-card edit-drawer" catchtap="noop">
-      <view class="drawer-handle"></view>
-      <view class="drawer-header">
-        <view class="drawer-title-row">
-          <view class="ico-sm ico-edit-blue"></view>
-          <text class="drawer-title">无损重绘照片水印</text>
+  <!-- v2.5 实时预览式无损重绘工作室（上方原片叠加实时水印 + 下方 3 Tab 清爽抽屉） -->
+  <view wx:if="{{showEditDrawer && editDraft && currentPhoto}}" class="edit-studio-overlay">
+    <!-- 上方实时叠加预览区 -->
+    <view class="edit-preview-stage" style="padding-top: {{menuBtnTop}}px;">
+      <view class="studio-top-bar">
+        <text class="studio-badge">实时无损重绘预览</text>
+        <view class="studio-close-pill" bindtap="closeEditDrawer">取消</view>
+      </view>
+
+      <view class="studio-photo-box">
+        <image src="{{currentPhoto.rawPath}}" mode="aspectFit" class="studio-raw-img" />
+        <watermark-overlay
+          active="{{false}}"
+          styleTemplate="{{editDraft.styleTemplate}}"
+          cardTheme="{{editDraft.cardTheme}}"
+          bgAlphaMode="{{editDraft.bgAlphaMode}}"
+          showBottomScrim="{{editDraft.showBottomScrim}}"
+          customTitle="{{editDraft.customTitle}}"
+          coordSys="{{editDraft.coordSys}}"
+          useDms="{{editDraft.useDms}}"
+          accentHex="{{editDraft.accentHex}}"
+          fontScale="{{editDraft.fontScale}}"
+          cardBgRgba="{{editDraft.cardBgRgba}}"
+          gcjLat="{{editDraft.previewGcjLat}}"
+          gcjLon="{{editDraft.previewGcjLon}}"
+          wgsLat="{{editDraft.previewWgsLat}}"
+          wgsLon="{{editDraft.previewWgsLon}}"
+          hasRealFix="{{editDraft.hasRealFix}}"
+          isManualCoord="{{true}}"
+          accuracy="{{editDraft.editAccuracy}}"
+          altitude="{{editDraft.editAltitude}}"
+          azimuthText="{{editDraft.azimuthTextPreview}}"
+          shortPoi="{{editDraft.shortPoi}}"
+          fullAddr="{{editDraft.fullAddr}}"
+          note="{{editDraft.note}}"
+          showQr="{{editDraft.showQr}}"
+          bottomRight="{{editDraft.bottomRight}}"
+          antiTamperMode="{{false}}"
+          showTime="{{editDraft.showTime}}"
+          showLoc="{{editDraft.showLoc}}"
+          showCoords="{{editDraft.showCoords}}"
+          showCoordTag="{{editDraft.showCoordTag}}"
+          showAccuracy="{{editDraft.showAccuracy}}"
+          showAddress="{{editDraft.showAddress}}"
+          showNote="{{editDraft.showNote}}"
+          showEnv="{{editDraft.showEnv}}"
+          fixedTimeHm="{{editDraft.editTimeHm}}"
+          fixedTimeHms="{{editDraft.hmsPreview}}"
+          fixedDateOnlyStr="{{editDraft.editDatePart}}"
+          fixedWeekStr="{{editDraft.weekPreview}}"
+          fixedDateWeek="{{editDraft.dateWeekPreview}}"
+          fixedFullTs="{{editDraft.fullTsPreview}}"
+        />
+      </view>
+    </view>
+
+    <!-- 下方清爽白底分页控制台 -->
+    <view class="studio-sheet">
+      <view class="studio-tabs">
+        <view class="studio-tab {{editTab === 'style' ? 'active' : ''}}" data-tab="style" bindtap="switchEditTab">
+          <text>模板质感</text>
+          <view wx:if="{{editTab === 'style'}}" class="studio-tab-bar"></view>
         </view>
-        <view class="drawer-close" bindtap="closeEditDrawer">
-          <view class="ico-sm ico-close"></view>
+        <view class="studio-tab {{editTab === 'fields' ? 'active' : ''}}" data-tab="fields" bindtap="switchEditTab">
+          <text>内容与开关</text>
+          <view wx:if="{{editTab === 'fields'}}" class="studio-tab-bar"></view>
+        </view>
+        <view class="studio-tab {{editTab === 'meta' ? 'active' : ''}}" data-tab="meta" bindtap="switchEditTab">
+          <text>时间与坐标</text>
+          <view wx:if="{{editTab === 'meta'}}" class="studio-tab-bar"></view>
         </view>
       </view>
 
       <scroll-view scroll-y class="edit-scroll">
-        <view class="section-lbl">1. 拍摄日期与秒级时间</view>
-        <view class="edit-row">
-          <picker mode="date" value="{{editDraft.editDatePart}}" data-field="editDatePart" bindchange="onDraftFieldInput" class="picker-col">
-            <view class="field-pill">{{editDraft.editDatePart}}</view>
-          </picker>
-          <picker mode="time" value="{{editDraft.editTimeHm}}" data-field="editTimeHm" bindchange="onDraftFieldInput" class="picker-col">
-            <view class="field-pill">{{editDraft.editTimeHm}}</view>
-          </picker>
-          <input class="sec-input" type="number" maxlength="2" value="{{editDraft.editTimeSec}}" data-field="editTimeSec" bindinput="onDraftFieldInput" placeholder="秒" />
-        </view>
-
-        <view class="section-head">
-          <text class="section-lbl">2. 高德 GCJ-02 坐标 (自动同步 WGS-84)</text>
-          <view class="link-ops">
-            <text class="link-btn accent" bindtap="chooseDraftCoordOnMap">地图选点</text>
-            <text class="link-btn muted" bindtap="restoreDraftOrigCoord">原始坐标</text>
+        <!-- Tab 1: 模板、主题、配色、字号 -->
+        <block wx:if="{{editTab === 'style'}}">
+          <view class="section-lbl">水印模板</view>
+          <view class="chip-row">
+            <view
+              wx:for="{{tplNames}}"
+              wx:key="index"
+              class="chip-opt {{editDraft.styleTemplate === index ? 'active' : ''}}"
+              data-idx="{{index}}"
+              bindtap="onDraftSelectTemplate"
+            >{{item}}</view>
           </view>
-        </view>
-        <view class="edit-row">
-          <input class="edit-input" type="digit" value="{{editDraft.editGcjLat}}" data-field="editGcjLat" bindinput="onDraftFieldInput" placeholder="纬度" />
-          <input class="edit-input" type="digit" value="{{editDraft.editGcjLon}}" data-field="editGcjLon" bindinput="onDraftFieldInput" placeholder="经度" />
-        </view>
 
-        <view class="section-lbl">3. 海拔(m) / 方位角(°) / 精度(±m)</view>
-        <view class="edit-row">
-          <input class="edit-input" type="digit" value="{{editDraft.editAltitude}}" data-field="editAltitude" bindinput="onDraftFieldInput" placeholder="海拔" />
-          <input class="edit-input" type="number" value="{{editDraft.editAzimuthDeg}}" data-field="editAzimuthDeg" bindinput="onDraftFieldInput" placeholder="方位角" />
-          <input class="edit-input" type="digit" value="{{editDraft.editAccuracy}}" data-field="editAccuracy" bindinput="onDraftFieldInput" placeholder="精度" />
-        </view>
-
-        <view class="section-lbl">4. 模板与坐标系</view>
-        <view class="chip-row">
-          <view
-            wx:for="{{tplNames}}"
-            wx:key="index"
-            class="chip-opt {{editDraft.styleTemplate === index ? 'active' : ''}}"
-            data-idx="{{index}}"
-            bindtap="onDraftSelectTemplate"
-          >
-            {{item}}
+          <view class="section-lbl">卡片质感主题</view>
+          <view class="chip-row">
+            <view class="chip-opt {{editDraft.cardTheme === 'dark' ? 'active' : ''}}" data-theme="dark" bindtap="onDraftSelectTheme">经典深色</view>
+            <view class="chip-opt {{editDraft.cardTheme === 'light' ? 'active' : ''}}" data-theme="light" bindtap="onDraftSelectTheme">清透浅白</view>
+            <view class="chip-opt {{editDraft.cardTheme === 'clean' ? 'active' : ''}}" data-theme="clean" bindtap="onDraftSelectTheme">无框净字</view>
           </view>
-        </view>
-        <view class="chip-row">
-          <view class="chip-opt {{editDraft.coordSys === 'WGS-84' ? 'active' : ''}}" data-sys="WGS-84" bindtap="onDraftSelectCoordSys">WGS-84</view>
-          <view class="chip-opt {{editDraft.coordSys === 'CGCS2000' ? 'active' : ''}}" data-sys="CGCS2000" bindtap="onDraftSelectCoordSys">CGCS2000</view>
-          <view class="chip-opt {{editDraft.coordSys === 'GCJ-02' ? 'active' : ''}}" data-sys="GCJ-02" bindtap="onDraftSelectCoordSys">GCJ-02</view>
-        </view>
 
-        <view class="section-lbl">5. 标题 / 点位 / 地址 / 备注</view>
-        <input class="edit-input full" value="{{editDraft.customTitle}}" data-field="customTitle" bindinput="onDraftFieldInput" placeholder="卡片标题" />
-        <input class="edit-input full" value="{{editDraft.shortPoi}}" data-field="shortPoi" bindinput="onDraftFieldInput" placeholder="点位简称" />
-        <input class="edit-input full" value="{{editDraft.fullAddr}}" data-field="fullAddr" bindinput="onDraftFieldInput" placeholder="详细地址 (选填)" />
-        <input class="edit-input full" value="{{editDraft.note}}" data-field="note" bindinput="onDraftFieldInput" placeholder="现场备注 (选填)" />
+          <view class="section-lbl">强调配色与字号</view>
+          <view class="chip-row">
+            <view
+              wx:for="{{accentColors}}"
+              wx:key="hex"
+              class="chip-opt {{editDraft.accentColorIndex === index ? 'active' : ''}}"
+              data-idx="{{index}}"
+              bindtap="onDraftSelectColor"
+            >
+              <view class="mini-color-dot" style="background-color: {{item.hex}};"></view>
+              <text>{{item.name}}</text>
+            </view>
+          </view>
+          <view class="chip-row">
+            <view class="chip-opt {{editDraft.fontScale === 0.88 ? 'active' : ''}}" data-scale="0.88" bindtap="onDraftSelectScale">小字号</view>
+            <view class="chip-opt {{editDraft.fontScale === 1 ? 'active' : ''}}" data-scale="1" bindtap="onDraftSelectScale">标准</view>
+            <view class="chip-opt {{editDraft.fontScale === 1.14 ? 'active' : ''}}" data-scale="1.14" bindtap="onDraftSelectScale">大字号</view>
+          </view>
 
-        <view class="toggle-row">
-          <text>模板 0 底部托底暗影</text>
-          <switch checked="{{editDraft.showBottomScrim}}" data-field="showBottomScrim" bindchange="onDraftToggleBool" color="#07c160" />
-        </view>
-        <view class="toggle-row">
-          <text>显示高德定位二维码</text>
-          <switch checked="{{editDraft.showQr}}" data-field="showQr" bindchange="onDraftToggleBool" color="#07c160" />
-        </view>
+          <view wx:if="{{editDraft.styleTemplate === 0}}" class="toggle-row">
+            <text>模板 0 底部托底暗影</text>
+            <switch checked="{{editDraft.showBottomScrim}}" data-field="showBottomScrim" bindchange="onDraftToggleBool" color="#07c160" />
+          </view>
+        </block>
+
+        <!-- Tab 2: 要素开关与文案 -->
+        <block wx:elif="{{editTab === 'fields'}}">
+          <view class="toggle-row">
+            <text>显示拍摄时间</text>
+            <switch checked="{{editDraft.showTime}}" data-field="showTime" bindchange="onDraftToggleBool" color="#07c160" />
+          </view>
+          <view class="toggle-row">
+            <text>显示地点简称</text>
+            <switch checked="{{editDraft.showLoc}}" data-field="showLoc" bindchange="onDraftToggleBool" color="#07c160" />
+          </view>
+          <view class="toggle-row">
+            <text>显示经纬度</text>
+            <switch checked="{{editDraft.showCoords}}" data-field="showCoords" bindchange="onDraftToggleBool" color="#07c160" />
+          </view>
+          <view class="toggle-row">
+            <text>显示详细地址行</text>
+            <switch checked="{{editDraft.showAddress}}" data-field="showAddress" bindchange="onDraftToggleBool" color="#07c160" />
+          </view>
+          <view class="toggle-row">
+            <text>显示高德定位二维码</text>
+            <switch checked="{{editDraft.showQr}}" data-field="showQr" bindchange="onDraftToggleBool" color="#07c160" />
+          </view>
+
+          <view class="section-lbl">标题 / 点位 / 地址 / 备注</view>
+          <input class="edit-input full" value="{{editDraft.customTitle}}" data-field="customTitle" bindinput="onDraftFieldInput" placeholder="卡片标题" />
+          <input class="edit-input full" value="{{editDraft.shortPoi}}" data-field="shortPoi" bindinput="onDraftFieldInput" placeholder="点位简称" />
+          <input class="edit-input full" value="{{editDraft.fullAddr}}" data-field="fullAddr" bindinput="onDraftFieldInput" placeholder="详细地址 (选填)" />
+          <input class="edit-input full" value="{{editDraft.note}}" data-field="note" bindinput="onDraftFieldInput" placeholder="现场备注 (选填)" />
+        </block>
+
+        <!-- Tab 3: 时间、坐标系、经纬度与传感数据 -->
+        <block wx:else>
+          <view class="section-lbl">1. 拍摄日期与秒级时间</view>
+          <view class="edit-row">
+            <picker mode="date" value="{{editDraft.editDatePart}}" data-field="editDatePart" bindchange="onDraftFieldInput" class="picker-col">
+              <view class="field-pill">{{editDraft.editDatePart}}</view>
+            </picker>
+            <picker mode="time" value="{{editDraft.editTimeHm}}" data-field="editTimeHm" bindchange="onDraftFieldInput" class="picker-col">
+              <view class="field-pill">{{editDraft.editTimeHm}}</view>
+            </picker>
+            <input class="sec-input" type="number" maxlength="2" value="{{editDraft.editTimeSec}}" data-field="editTimeSec" bindinput="onDraftFieldInput" placeholder="秒" />
+          </view>
+
+          <view class="section-head">
+            <text class="section-lbl">2. 高德 GCJ-02 坐标 (自动同步 WGS-84)</text>
+            <view class="link-ops">
+              <text class="link-btn accent" bindtap="chooseDraftCoordOnMap">地图选点</text>
+              <text class="link-btn muted" bindtap="restoreDraftOrigCoord">原始坐标</text>
+            </view>
+          </view>
+          <view class="edit-row">
+            <input class="edit-input" type="digit" value="{{editDraft.editGcjLat}}" data-field="editGcjLat" bindinput="onDraftFieldInput" placeholder="纬度" />
+            <input class="edit-input" type="digit" value="{{editDraft.editGcjLon}}" data-field="editGcjLon" bindinput="onDraftFieldInput" placeholder="经度" />
+          </view>
+
+          <view class="section-lbl">3. 坐标系与海拔(m) / 方位角(°) / 精度(±m)</view>
+          <view class="chip-row">
+            <view class="chip-opt {{editDraft.coordSys === 'WGS-84' ? 'active' : ''}}" data-sys="WGS-84" bindtap="onDraftSelectCoordSys">WGS-84</view>
+            <view class="chip-opt {{editDraft.coordSys === 'CGCS2000' ? 'active' : ''}}" data-sys="CGCS2000" bindtap="onDraftSelectCoordSys">CGCS2000</view>
+            <view class="chip-opt {{editDraft.coordSys === 'GCJ-02' ? 'active' : ''}}" data-sys="GCJ-02" bindtap="onDraftSelectCoordSys">GCJ-02</view>
+          </view>
+          <view class="edit-row">
+            <input class="edit-input" type="digit" value="{{editDraft.editAltitude}}" data-field="editAltitude" bindinput="onDraftFieldInput" placeholder="海拔" />
+            <input class="edit-input" type="number" value="{{editDraft.editAzimuthDeg}}" data-field="editAzimuthDeg" bindinput="onDraftFieldInput" placeholder="方位角" />
+            <input class="edit-input" type="digit" value="{{editDraft.editAccuracy}}" data-field="editAccuracy" bindinput="onDraftFieldInput" placeholder="精度" />
+          </view>
+        </block>
       </scroll-view>
 
-      <button class="confirm-redraw-btn" bindtap="confirmRedrawWatermark">确认并全尺寸无损重绘</button>
+      <view class="studio-footer">
+        <button class="confirm-redraw-btn" bindtap="confirmRedrawWatermark">确认并全尺寸无损重绘</button>
+      </view>
     </view>
   </view>
 

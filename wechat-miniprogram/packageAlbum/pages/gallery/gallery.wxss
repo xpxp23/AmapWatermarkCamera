@@ -1,4 +1,4 @@
-/* 极速高德水印相机 v2.0 · 清爽日间轻量相册页样式 */
+/* 极速高德水印相机 v2.5 · 清爽日间轻量相册页 + 地图足迹视图 */
 
 .gallery-page {
   width: 100vw;
@@ -9,17 +9,17 @@
   overflow: hidden;
 }
 
-.ico-sm {
-  width: 28rpx;
-  height: 28rpx;
+.ico-xs {
+  width: 24rpx;
+  height: 24rpx;
   background-repeat: no-repeat;
   background-position: center;
   background-size: contain;
 }
 
-.ico-md {
-  width: 38rpx;
-  height: 38rpx;
+.ico-sm {
+  width: 28rpx;
+  height: 28rpx;
   background-repeat: no-repeat;
   background-position: center;
   background-size: contain;
@@ -100,74 +100,57 @@
   color: #ffffff;
 }
 
-.gallery-scroll {
-  flex: 1;
-  min-height: 0;
-  padding: 20rpx 20rpx 36rpx;
-  box-sizing: border-box;
-}
-
-/* 顶部系统相册批量加水印通栏入口 */
-.single-entry-card {
+/* 顶部模式切换栏：网格照片 | 地图足迹 + 批量入口 */
+.view-mode-bar {
+  background-color: #ffffff;
+  border-bottom: 1rpx solid #eaedf2;
+  padding: 12rpx 20rpx;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background-color: #ffffff;
-  border: 1rpx solid #eaedf2;
-  border-radius: 24rpx;
-  padding: 22rpx;
-  margin-bottom: 16rpx;
-  box-shadow: 0 4rpx 16rpx rgba(15, 23, 42, 0.04);
+  gap: 12rpx;
 }
 
-.entry-left {
+.view-seg {
   display: flex;
-  align-items: center;
-  gap: 18rpx;
-  flex: 1;
-  min-width: 0;
-}
-
-.entry-icon-box {
-  width: 76rpx;
-  height: 76rpx;
-  border-radius: 20rpx;
-  background-color: #eff6ff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.entry-text-col {
-  flex: 1;
-  min-width: 0;
-}
-
-.entry-title {
-  font-size: 27rpx;
-  font-weight: 700;
-  color: #111827;
-}
-
-.entry-sub {
-  font-size: 21rpx;
-  color: #6b7280;
-  margin-top: 4rpx;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.entry-go-pill {
-  font-size: 23rpx;
-  font-weight: 600;
-  color: #ffffff;
-  background-color: #2563eb;
-  padding: 10rpx 22rpx;
+  background-color: #f3f4f6;
   border-radius: 999rpx;
-  flex-shrink: 0;
-  margin-left: 14rpx;
+  padding: 4rpx;
+  gap: 4rpx;
+}
+
+.view-seg-btn {
+  padding: 9rpx 22rpx;
+  border-radius: 999rpx;
+  font-size: 23rpx;
+  font-weight: 500;
+  color: #4b5563;
+}
+
+.view-seg-btn.active {
+  background-color: #ffffff;
+  color: #111827;
+  font-weight: 700;
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.08);
+}
+
+.mini-batch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  background-color: #eff6ff;
+  color: #2563eb;
+  font-size: 22rpx;
+  font-weight: 600;
+  padding: 10rpx 18rpx;
+  border-radius: 999rpx;
+}
+
+.gallery-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 16rpx 20rpx 36rpx;
+  box-sizing: border-box;
 }
 
 /* 离线补签提示 */
@@ -175,8 +158,8 @@
   background-color: #fffbeb;
   border: 1rpx solid #fde68a;
   border-radius: 20rpx;
-  padding: 18rpx 20rpx;
-  margin-bottom: 16rpx;
+  padding: 16rpx 20rpx;
+  margin-bottom: 14rpx;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -211,13 +194,13 @@
   flex-shrink: 0;
 }
 
-/* 存储进度条 */
-.storage-card {
+/* 降噪细长空间指示条 */
+.storage-slim-card {
   background-color: #ffffff;
   border: 1rpx solid #eaedf2;
-  border-radius: 20rpx;
-  padding: 18rpx 20rpx;
-  margin-bottom: 20rpx;
+  border-radius: 18rpx;
+  padding: 14rpx 18rpx;
+  margin-bottom: 16rpx;
 }
 
 .storage-head {
@@ -225,36 +208,36 @@
   align-items: center;
   justify-content: space-between;
   gap: 12rpx;
-  margin-bottom: 12rpx;
+  margin-bottom: 10rpx;
 }
 
 .storage-info {
   font-size: 21rpx;
-  color: #4b5563;
+  color: #6b7280;
 }
 
 .storage-clean-btn {
-  font-size: 21rpx;
+  font-size: 20rpx;
   font-weight: 600;
   color: #2563eb;
   background-color: #eff6ff;
-  padding: 6rpx 16rpx;
+  padding: 4rpx 14rpx;
   border-radius: 999rpx;
   flex-shrink: 0;
 }
 
 .storage-track {
   width: 100%;
-  height: 10rpx;
+  height: 8rpx;
   background-color: #f1f5f9;
-  border-radius: 5rpx;
+  border-radius: 4rpx;
   overflow: hidden;
 }
 
 .storage-fill {
   height: 100%;
   background-color: #2563eb;
-  border-radius: 5rpx;
+  border-radius: 4rpx;
   transition: width 0.25s ease;
 }
 
@@ -386,7 +369,6 @@
 
 .select-check.checked {
   background-color: #2563eb;
-  border-color: #ffffff;
 }
 
 .corner-badge {
@@ -426,6 +408,89 @@
   bottom: 8rpx;
   background-color: rgba(15, 23, 42, 0.65);
   font-family: "JetBrains Mono", monospace;
+}
+
+/* ==================== 地图足迹视图 ==================== */
+.map-view-wrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.footprint-map {
+  width: 100%;
+  height: 100%;
+}
+
+.map-photo-card {
+  position: absolute;
+  left: 20rpx;
+  right: 20rpx;
+  bottom: calc(26rpx + env(safe-area-inset-bottom));
+  background-color: #ffffff;
+  border: 1rpx solid #eaedf2;
+  border-radius: 24rpx;
+  padding: 18rpx;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  box-shadow: 0 10rpx 28rpx rgba(15, 23, 42, 0.16);
+}
+
+.map-card-thumb {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 16rpx;
+  background-color: #e5e7eb;
+  flex-shrink: 0;
+}
+
+.map-card-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.map-card-poi {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #111827;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-card-ts {
+  font-size: 21rpx;
+  color: #6b7280;
+  margin-top: 6rpx;
+}
+
+.map-card-coord {
+  font-size: 20rpx;
+  color: #2563eb;
+  margin-top: 4rpx;
+}
+
+.map-card-ops {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+
+.map-op-btn {
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  font-weight: 600;
+  text-align: center;
+  background-color: #f3f4f6;
+  color: #374151;
+}
+
+.map-op-btn.primary {
+  background-color: #2563eb;
+  color: #ffffff;
 }
 
 /* 多选底部白底操作栏 */

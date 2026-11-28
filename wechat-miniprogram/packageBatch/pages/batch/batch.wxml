@@ -15,7 +15,7 @@
     <!-- 顶部配置卡片 -->
     <view class="config-card">
       <view class="card-row-between">
-        <text class="card-section-title">水印模板与来源策略</text>
+        <text class="card-section-title">水印模板、质感与来源策略</text>
         <view class="exif-toggle-pill {{useExifPriority ? 'on' : ''}}" bindtap="toggleExifMode">
           {{useExifPriority ? '✓ 优先用照片 EXIF' : '统一用当前时间/地点'}}
         </view>
@@ -31,6 +31,12 @@
         >
           {{item}}
         </view>
+      </view>
+
+      <view class="tpl-chip-row">
+        <view class="tpl-chip {{cardTheme === 'dark' ? 'active' : ''}}" data-theme="dark" bindtap="selectCardTheme">经典深色</view>
+        <view class="tpl-chip {{cardTheme === 'light' ? 'active' : ''}}" data-theme="light" bindtap="selectCardTheme">清透浅白</view>
+        <view class="tpl-chip {{cardTheme === 'clean' ? 'active' : ''}}" data-theme="clean" bindtap="selectCardTheme">无框净字</view>
       </view>
 
       <view class="inline-field-row">
@@ -61,7 +67,7 @@
         <view class="ico-lg ico-batch"></view>
       </view>
       <view class="empty-title">从手机系统相册批量选图</view>
-      <view class="empty-sub">单次最多选 20 张（支持继续追加）· 自动读取照片 EXIF 原拍时间与 GPS · 串行合成直存系统相册</view>
+      <view class="empty-sub">单次最多选 20 张（支持继续追加）· 自动读取照片 EXIF 原拍时间与 GPS · 处理前支持首图效果预览</view>
       <view class="empty-cta">＋ 选择相册照片</view>
     </view>
 
@@ -90,7 +96,7 @@
     </view>
   </scroll-view>
 
-  <!-- 底部固定白底操作栏 -->
+  <!-- 底部固定白底操作栏（新增导出前首图预览） -->
   <view class="batch-footer">
     <block wx:if="{{isRunning}}">
       <button class="footer-btn danger" disabled="{{isCancelling}}" bindtap="cancelBatchQueue">
@@ -98,7 +104,8 @@
       </button>
     </block>
     <block wx:else>
-      <button wx:if="{{failedCount > 0}}" class="footer-btn amber" bindtap="retryFailedItems">重试失败项 ({{failedCount}})</button>
+      <button wx:if="{{items.length > 0}}" class="footer-btn preview-btn" bindtap="previewFirstBatchItem">预览首图</button>
+      <button wx:if="{{failedCount > 0}}" class="footer-btn amber" bindtap="retryFailedItems">重试 ({{failedCount}})</button>
       <button class="footer-btn primary" bindtap="{{pendingCount > 0 ? 'startBatchQueue' : 'chooseAlbumImages'}}">
         {{pendingCount > 0 ? ('开始批量加水印 (' + pendingCount + '张)') : '从系统相册选图'}}
       </button>

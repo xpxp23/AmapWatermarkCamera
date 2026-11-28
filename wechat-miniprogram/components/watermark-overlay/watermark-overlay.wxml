@@ -23,59 +23,59 @@
       <view
         wx:if="{{showCoords}}"
         class="wm-coord-pill {{useDms ? 'dms-compact' : ''}}"
-        style="border-color: {{accentHex}}; color: {{accentHex}}; background-color: {{cardBgRgba}};"
+        style="border-color: {{isCleanTheme ? 'transparent' : resolvedAccent}}; color: {{isCleanTheme ? '#ffffff' : resolvedAccent}}; background-color: {{resolvedCardBg}}; text-shadow: {{isCleanTheme ? resolvedShadow : 'none'}};"
       >{{liveCoordStr}}</view>
       <view wx:if="{{liveEnvStr}}" class="wm-env-text">{{liveEnvStr}}</view>
       <view wx:if="{{showNote && note}}" class="wm-note-text">备注：{{note}}</view>
       <view wx:if="{{antiTamperMode}}" class="wm-verify-line">{{ntpSynced ? '权威授时已锁' : '防伪锁定'}} · SHA256:{{liveAntiTamperShort}}</view>
     </view>
 
-    <!-- 模板 1: 工程巡检卡片（移除假小图，文字空间宽敞清晰） -->
+    <!-- 模板 1: 工程巡检卡片 -->
     <view
       wx:elif="{{styleTemplate === 1}}"
-      class="wm-tpl-card"
-      style="background-color: {{cardBgRgba}}; border-color: {{accentHex}}; transform: scale({{fontScale}}); transform-origin: {{bottomRight ? 'right' : 'left'}} bottom;"
+      class="wm-tpl-card {{isCleanTheme ? 'clean-mode' : ''}}"
+      style="background-color: {{resolvedCardBg}}; border-color: {{resolvedBorder}}; transform: scale({{fontScale}}); transform-origin: {{bottomRight ? 'right' : 'left'}} bottom; text-shadow: {{resolvedShadow}};"
       catchtap="onTapWatermark"
     >
-      <view class="wm-card-header-row">
-        <view class="wm-accent-bar" style="background-color: {{accentHex}};"></view>
-        <view class="wm-card-header">{{customTitle}}</view>
-        <view wx:if="{{showCoordTag || antiTamperMode}}" class="wm-card-tag {{antiTamperMode ? 'verify' : ''}}" style="color: {{antiTamperMode ? '#34d399' : accentHex}};">
+      <view class="wm-card-header-row" style="border-bottom-color: {{resolvedDivider}};">
+        <view class="wm-accent-bar" style="background-color: {{resolvedAccent}};"></view>
+        <view class="wm-card-header" style="color: {{resolvedTextPrimary}};">{{customTitle}}</view>
+        <view wx:if="{{showCoordTag || antiTamperMode}}" class="wm-card-tag {{antiTamperMode ? 'verify' : ''}}" style="color: {{antiTamperMode ? resolvedAntiColor : resolvedAccent}}; background-color: {{isCleanTheme ? 'transparent' : resolvedHeaderFill}};">
           {{antiTamperMode ? '防伪已锁' : coordSys}}
         </view>
       </view>
       <view class="wm-card-lines">
-        <view wx:if="{{showCoords}}" class="wm-card-row {{useDms ? 'dms-compact' : ''}}" style="color: {{accentHex}};">经纬：{{liveCoordOnlyStr}}{{hasValidCoord && showAccuracy && accuracy ? (' ±' + accuracy + 'm') : ''}}</view>
-        <view wx:if="{{showLoc}}" class="wm-card-row" catchtap="onTapPoi">点位：{{shortPoi}}</view>
-        <view wx:if="{{showAddress && fullAddr}}" class="wm-card-row muted">地址：{{fullAddr}}</view>
-        <view wx:if="{{liveEnvStr}}" class="wm-card-row emerald">环境：{{liveEnvStr}}</view>
-        <view wx:if="{{showTime}}" class="wm-card-row">时间：{{fullTs}} {{weekStr}}</view>
-        <view wx:if="{{showNote && note}}" class="wm-card-row amber">备注：{{note}}</view>
-        <view wx:if="{{antiTamperMode}}" class="wm-card-row emerald">防伪：SHA256:{{liveAntiTamperShort}}</view>
+        <view wx:if="{{showCoords}}" class="wm-card-row {{useDms ? 'dms-compact' : ''}}" style="color: {{resolvedAccent}};">经纬：{{liveCoordOnlyStr}}{{hasValidCoord && showAccuracy && accuracy ? (' ±' + accuracy + 'm') : ''}}</view>
+        <view wx:if="{{showLoc}}" class="wm-card-row" style="color: {{resolvedTextPrimary}};" catchtap="onTapPoi">点位：{{shortPoi}}</view>
+        <view wx:if="{{showAddress && fullAddr}}" class="wm-card-row" style="color: {{resolvedTextSecondary}};">地址：{{fullAddr}}</view>
+        <view wx:if="{{liveEnvStr}}" class="wm-card-row" style="color: {{resolvedEnvColor}};">环境：{{liveEnvStr}}</view>
+        <view wx:if="{{showTime}}" class="wm-card-row" style="color: {{resolvedTextSecondary}};">时间：{{fullTs}} {{weekStr}}</view>
+        <view wx:if="{{showNote && note}}" class="wm-card-row" style="color: {{resolvedNoteColor}};">备注：{{note}}</view>
+        <view wx:if="{{antiTamperMode}}" class="wm-card-row" style="color: {{resolvedAntiColor}};">防伪：SHA256:{{liveAntiTamperShort}}</view>
       </view>
     </view>
 
     <!-- 模板 2: 经纬网格测绘 -->
     <view
       wx:elif="{{styleTemplate === 2}}"
-      class="wm-tpl-grid"
-      style="background-color: {{cardBgRgba}}; border-color: {{accentHex}}; transform: scale({{fontScale}}); transform-origin: {{bottomRight ? 'right' : 'left'}} bottom;"
+      class="wm-tpl-grid {{isCleanTheme ? 'clean-mode' : ''}}"
+      style="background-color: {{resolvedCardBg}}; border-color: {{resolvedBorder}}; transform: scale({{fontScale}}); transform-origin: {{bottomRight ? 'right' : 'left'}} bottom; text-shadow: {{resolvedShadow}};"
       catchtap="onTapWatermark"
     >
-      <view class="wm-grid-top {{useDms ? 'dms-compact' : ''}}" style="color: {{accentHex}};">
+      <view class="wm-grid-top {{useDms ? 'dms-compact' : ''}}" style="color: {{resolvedAccent}}; background-color: {{resolvedHeaderFill}};">
         {{showCoords ? liveCoordStr : (customTitle + ' · ' + coordSys)}}
       </view>
-      <view class="wm-grid-cells">
+      <view class="wm-grid-cells" style="border-top-color: {{resolvedDivider}};">
         <view class="wm-grid-cell left" catchtap="onTapPoi">
-          <view class="wm-grid-label">测绘点位 ({{coordSys}})</view>
-          <view class="wm-grid-val">{{shortPoi}}</view>
+          <view class="wm-grid-label" style="color: {{resolvedTextMuted}};">测绘点位 ({{coordSys}})</view>
+          <view class="wm-grid-val" style="color: {{resolvedTextPrimary}};">{{shortPoi}}</view>
         </view>
-        <view class="wm-grid-cell right">
-          <view class="wm-grid-label">采样时间 ({{weekStr}})</view>
-          <view class="wm-grid-val mono">{{dateOnlyStr}} {{timeHms}}</view>
+        <view class="wm-grid-cell right" style="border-left-color: {{resolvedDivider}};">
+          <view class="wm-grid-label" style="color: {{resolvedTextMuted}};">采样时间 ({{weekStr}})</view>
+          <view class="wm-grid-val mono" style="color: {{resolvedTextPrimary}};">{{dateOnlyStr}} {{timeHms}}</view>
         </view>
       </view>
-      <view wx:if="{{antiTamperMode || (showNote && note) || (showAddress && fullAddr) || liveEnvStr}}" class="wm-grid-footer">
+      <view wx:if="{{antiTamperMode || (showNote && note) || (showAddress && fullAddr) || liveEnvStr}}" class="wm-grid-footer" style="border-top-color: {{resolvedDivider}}; color: {{antiTamperMode ? resolvedAntiColor : resolvedNoteColor}};">
         {{antiTamperMode ? ('SHA256:' + liveAntiTamperShort + (note ? ' · ' + note : '')) : (note ? ('备注：' + note) : (showAddress && fullAddr ? fullAddr : liveEnvStr))}}
       </view>
     </view>
@@ -83,71 +83,71 @@
     <!-- 模板 4: 外业标准台账 -->
     <view
       wx:else
-      class="wm-tpl-ledger"
-      style="background-color: {{cardBgRgba}}; border-color: {{accentHex}}; transform: scale({{fontScale}}); transform-origin: {{bottomRight ? 'right' : 'left'}} bottom;"
+      class="wm-tpl-ledger {{isCleanTheme ? 'clean-mode' : ''}}"
+      style="background-color: {{resolvedCardBg}}; border-color: {{resolvedBorder}}; transform: scale({{fontScale}}); transform-origin: {{bottomRight ? 'right' : 'left'}} bottom; text-shadow: {{resolvedShadow}};"
       catchtap="onTapWatermark"
     >
-      <view class="wm-ledger-header">{{customTitle}} · {{antiTamperMode ? '防伪台账' : coordSys}}</view>
-      <view wx:if="{{showCoords}}" class="wm-ledger-row">
-        <view class="wm-ledger-k" style="color: {{accentHex}};">经纬坐标</view>
-        <view class="wm-ledger-v {{useDms ? 'dms-compact' : ''}}" style="color: {{accentHex}};">{{liveCoordOnlyStr}}{{hasValidCoord && showAccuracy && accuracy ? (' ±' + accuracy + 'm') : ''}}</view>
+      <view class="wm-ledger-header" style="background-color: {{resolvedHeaderFill}}; color: {{resolvedTextPrimary}};">{{customTitle}} · {{antiTamperMode ? '防伪台账' : coordSys}}</view>
+      <view wx:if="{{showCoords}}" class="wm-ledger-row" style="border-top-color: {{resolvedDivider}};">
+        <view class="wm-ledger-k" style="color: {{resolvedAccent}}; border-right-color: {{resolvedDivider}};">经纬坐标</view>
+        <view class="wm-ledger-v {{useDms ? 'dms-compact' : ''}}" style="color: {{resolvedAccent}};">{{liveCoordOnlyStr}}{{hasValidCoord && showAccuracy && accuracy ? (' ±' + accuracy + 'm') : ''}}</view>
       </view>
-      <view wx:if="{{showLoc}}" class="wm-ledger-row" catchtap="onTapPoi">
-        <view class="wm-ledger-k" style="color: {{accentHex}};">实拍点位</view>
-        <view class="wm-ledger-v">{{shortPoi}}{{showAddress && fullAddr ? (' · ' + fullAddr) : ''}}</view>
+      <view wx:if="{{showLoc}}" class="wm-ledger-row" style="border-top-color: {{resolvedDivider}};" catchtap="onTapPoi">
+        <view class="wm-ledger-k" style="color: {{resolvedAccent}}; border-right-color: {{resolvedDivider}};">实拍点位</view>
+        <view class="wm-ledger-v" style="color: {{resolvedTextPrimary}};">{{shortPoi}}{{showAddress && fullAddr ? (' · ' + fullAddr) : ''}}</view>
       </view>
-      <view wx:if="{{showTime}}" class="wm-ledger-row">
-        <view class="wm-ledger-k" style="color: {{accentHex}};">记录时间</view>
-        <view class="wm-ledger-v">{{fullTs}} {{weekStr}}</view>
+      <view wx:if="{{showTime}}" class="wm-ledger-row" style="border-top-color: {{resolvedDivider}};">
+        <view class="wm-ledger-k" style="color: {{resolvedAccent}}; border-right-color: {{resolvedDivider}};">记录时间</view>
+        <view class="wm-ledger-v" style="color: {{resolvedTextPrimary}};">{{fullTs}} {{weekStr}}</view>
       </view>
-      <view wx:if="{{liveEnvStr}}" class="wm-ledger-row">
-        <view class="wm-ledger-k" style="color: {{accentHex}};">高程方位</view>
-        <view class="wm-ledger-v emerald">{{liveEnvStr}}</view>
+      <view wx:if="{{liveEnvStr}}" class="wm-ledger-row" style="border-top-color: {{resolvedDivider}};">
+        <view class="wm-ledger-k" style="color: {{resolvedAccent}}; border-right-color: {{resolvedDivider}};">高程方位</view>
+        <view class="wm-ledger-v" style="color: {{resolvedEnvColor}};">{{liveEnvStr}}</view>
       </view>
-      <view wx:if="{{showNote && note}}" class="wm-ledger-row">
-        <view class="wm-ledger-k" style="color: {{accentHex}};">现场备注</view>
-        <view class="wm-ledger-v amber">{{note}}</view>
+      <view wx:if="{{showNote && note}}" class="wm-ledger-row" style="border-top-color: {{resolvedDivider}};">
+        <view class="wm-ledger-k" style="color: {{resolvedAccent}}; border-right-color: {{resolvedDivider}};">现场备注</view>
+        <view class="wm-ledger-v" style="color: {{resolvedNoteColor}};">{{note}}</view>
       </view>
-      <view wx:if="{{antiTamperMode}}" class="wm-ledger-row">
-        <view class="wm-ledger-k" style="color: {{accentHex}};">防伪签名</view>
-        <view class="wm-ledger-v emerald">SHA256:{{liveAntiTamperShort}}</view>
+      <view wx:if="{{antiTamperMode}}" class="wm-ledger-row" style="border-top-color: {{resolvedDivider}};">
+        <view class="wm-ledger-k" style="color: {{resolvedAccent}}; border-right-color: {{resolvedDivider}};">防伪签名</view>
+        <view class="wm-ledger-v" style="color: {{resolvedAntiColor}};">SHA256:{{liveAntiTamperShort}}</view>
       </view>
     </view>
 
-    <!-- 右下角「扫码跳高德」角标（仅有效坐标时显示） -->
-    <view wx:if="{{showQr && hasValidCoord}}" class="wm-qr-preview-badge" style="border-color: {{accentHex}};" catchtap="onTapMap">
+    <!-- 右下角轻量「扫码导航 / 防伪定位」角标 -->
+    <view wx:if="{{showQr && hasValidCoord}}" class="wm-qr-preview-badge" style="border-color: {{resolvedQrText}}; background-color: {{resolvedQrBg}};" catchtap="onTapMap">
       <view class="wm-qr-box">
         <view class="wm-qr-finder tl"></view>
         <view class="wm-qr-finder tr"></view>
         <view class="wm-qr-finder bl"></view>
         <view class="wm-qr-center-dot">高德</view>
       </view>
-      <view class="wm-qr-txt" style="color: {{antiTamperMode ? '#34d399' : accentHex}};">{{antiTamperMode ? '防伪定位' : '扫码跳高德'}}</view>
+      <view class="wm-qr-txt" style="color: {{resolvedQrText}};">{{antiTamperMode ? '防伪定位' : '扫码导航'}}</view>
     </view>
   </view>
 
   <!-- 模板 3: 极简胶片底栏 -->
   <view wx:if="{{styleTemplate === 3}}" class="film-bar-wrapper">
-    <view wx:if="{{showQr && hasValidCoord}}" class="wm-qr-preview-badge film-floating-qr" style="border-color: {{accentHex}};" catchtap="onTapMap">
+    <view wx:if="{{showQr && hasValidCoord}}" class="wm-qr-preview-badge film-floating-qr" style="border-color: {{resolvedQrText}}; background-color: {{resolvedQrBg}};" catchtap="onTapMap">
       <view class="wm-qr-box">
         <view class="wm-qr-finder tl"></view>
         <view class="wm-qr-finder tr"></view>
         <view class="wm-qr-finder bl"></view>
         <view class="wm-qr-center-dot">高德</view>
       </view>
-      <view class="wm-qr-txt" style="color: {{antiTamperMode ? '#34d399' : accentHex}};">{{antiTamperMode ? '防伪定位' : '扫码跳高德'}}</view>
+      <view class="wm-qr-txt" style="color: {{resolvedQrText}};">{{antiTamperMode ? '防伪定位' : '扫码导航'}}</view>
     </view>
 
-    <view class="wm-tpl-film-full" style="background-color: {{cardBgRgba}}; border-top-color: {{accentHex}};" catchtap="onTapWatermark">
+    <view class="wm-tpl-film-full {{isCleanTheme ? 'clean-mode' : ''}}" style="background-color: {{resolvedCardBg}}; border-top-color: {{isCleanTheme ? 'transparent' : resolvedAccent}}; text-shadow: {{resolvedShadow}};" catchtap="onTapWatermark">
       <view class="wm-film-row-top">
-        <view class="wm-film-poi" catchtap="onTapPoi">{{shortPoi}}</view>
-        <view wx:if="{{showTime}}" class="wm-film-time">{{fullTs}} {{weekStr}}</view>
+        <view class="wm-film-poi" style="color: {{resolvedTextPrimary}};" catchtap="onTapPoi">{{shortPoi}}</view>
+        <view wx:if="{{showTime}}" class="wm-film-time" style="color: {{resolvedTextSecondary}};">{{fullTs}} {{weekStr}}</view>
       </view>
       <view class="wm-film-row-bottom">
-        <view wx:if="{{showCoords}}" class="wm-film-coord-full" style="color: {{accentHex}};">{{liveCoordStr}}</view>
-        <view wx:if="{{antiTamperMode}}" class="wm-film-badge emerald">SHA256:{{liveAntiTamperShort}}</view>
-        <view wx:elif="{{showNote && note}}" class="wm-film-badge amber">{{note}}</view>
-        <view wx:elif="{{showAddress && fullAddr}}" class="wm-film-badge muted">{{fullAddr}}</view>
+        <view wx:if="{{showCoords}}" class="wm-film-coord-full" style="color: {{resolvedAccent}};">{{liveCoordStr}}</view>
+        <view wx:if="{{antiTamperMode}}" class="wm-film-badge" style="color: {{resolvedAntiColor}};">SHA256:{{liveAntiTamperShort}}</view>
+        <view wx:elif="{{showNote && note}}" class="wm-film-badge" style="color: {{resolvedNoteColor}};">{{note}}</view>
+        <view wx:elif="{{showAddress && fullAddr}}" class="wm-film-badge" style="color: {{resolvedTextSecondary}};">{{fullAddr}}</view>
       </view>
     </view>
   </view>

@@ -1,8 +1,7 @@
 /**
- * 极速高德水印相机 v1.0 · 实时水印预览独立组件 (<watermark-overlay>)
- * - 彻底移除 160px 假小图，拓宽卡片与网格排版宽度
- * - 未开启防伪模式时跳过无意义 SHA-256 计算
- * - 无真实定位或无真实海拔时优雅降级，绝不展示假天安门坐标或假 46.5m
+ * 极速高德水印相机 v2.5 · 实时水印预览独立组件 (<watermark-overlay>)
+ * - 支持深色 (dark) / 清透浅白 (light) / 无框净字 (clean) 三套质感主题
+ * - 支持传入 fixedFullTs 等固定时间戳，在相册详情页无损重绘实时预览历史照片时间
  */
 
 const {
@@ -10,13 +9,16 @@ const {
   formatCoords,
   getTimeStrings,
   computeAntiTamperHash,
-  canSignAntiTamper
+  canSignAntiTamper,
+  resolveWatermarkTheme
 } = require('../../utils/coord_qr.js');
 
 Component({
   properties: {
     active: { type: Boolean, value: true },
     styleTemplate: { type: Number, value: 0 },
+    cardTheme: { type: String, value: 'dark' },
+    bgAlphaMode: { type: Number, value: 1 },
     showBottomScrim: { type: Boolean, value: false },
     customTitle: { type: String, value: '现场点位核验' },
     coordSys: { type: String, value: 'WGS-84' },
@@ -48,7 +50,13 @@ Component({
     showAccuracy: { type: Boolean, value: true },
     showAddress: { type: Boolean, value: false },
     showNote: { type: Boolean, value: true },
-    showEnv: { type: Boolean, value: false }
+    showEnv: { type: Boolean, value: false },
+    fixedTimeHm: { type: String, value: '' },
+    fixedTimeHms: { type: String, value: '' },
+    fixedDateOnlyStr: { type: String, value: '' },
+    fixedWeekStr: { type: String, value: '' },
+    fixedDateWeek: { type: String, value: '' },
+    fixedFullTs: { type: String, value: '' }
   },
 
   data: {
@@ -62,13 +70,28 @@ Component({
     liveCoordOnlyStr: '定位校准中...',
     liveCoordStr: '定位校准中...',
     liveEnvStr: '',
-    liveAntiTamperShort: ''
+    liveAntiTamperShort: '',
+    resolvedCardBg: 'rgba(11, 19, 43, 0.84)',
+    resolvedBorder: '#38bdf8',
+    resolvedAccent: '#38bdf8',
+    resolvedTextPrimary: '#ffffff',
+    resolvedTextSecondary: '#e2e8f0',
+    resolvedTextMuted: '#94a3b8',
+    resolvedNoteColor: '#fde68a',
+    resolvedEnvColor: '#a7f3d0',
+    resolvedAntiColor: '#34d399',
+    resolvedDivider: 'rgba(255, 255, 255, 0.16)',
+    resolvedHeaderFill: 'rgba(56, 189, 248, 0.22)',
+    resolvedQrBg: 'rgba(11, 19, 43, 0.92)',
+    resolvedQrText: '#38bdf8',
+    resolvedShadow: '0 2rpx 8rpx rgba(0, 0, 0, 0.78)',
+    isCleanTheme: false
   },
 
   lifetimes: {
     attached() {
       this._refreshAll();
-      if (this.data.active) {
+      if (this.data.active && !this.data.fixedFullTs) {
         this._startClock();
       }
     },
@@ -78,22 +101,23 @@ Component({
   },
 
   observers: {
-    active(val) {
-      if (val) {
+    'active, fixedFullTs'(activeVal, fixedTs) {
+      if (activeVal && !fixedTs) {
         this._refreshClock(true);
         this._startClock();
       } else {
         this._stopClock();
+        this._refreshAll();
       }
     },
-    'coordSys, useDms, gcjLat, gcjLon, wgsLat, wgsLon, accuracy, altitude, azimuthText, showCoordTag, showAccuracy, showEnv, shortPoi, note, antiTamperMode, hasRealFix, isManualCoord, ntpOffsetMs'() {
+    'coordSys, useDms, gcjLat, gcjLon, wgsLat, wgsLon, accuracy, altitude, azimuthText, showCoordTag, showAccuracy, showEnv, shortPoi, note, antiTamperMode, hasRealFix, isManualCoord, ntpOffsetMs, cardTheme, bgAlphaMode, accentHex, cardBgRgba, fixedTimeHm, fixedTimeHms, fixedDateOnlyStr, fixedWeekStr, fixedDateWeek, fixedFullTs'() {
       this._refreshAll();
     }
   },
 
   methods: {
     _startClock() {
-      if (this._timer) return;
+      if (this._timer || this.data.fixedFullTs) return;
       this._timer = setInterval(() => {
         this._refreshClock(false);
       }, 1000);
@@ -133,7 +157,18 @@ Component({
     },
 
     _refreshAll() {
-      const t = getTimeStrings(this.data.ntpOffsetMs);
+      const hasFixed = Boolean(this.data.fixedFullTs || this.data.fixedTimeHm);
+      const t = hasFixed
+        ? {
+            hm: this.data.fixedTimeHm || '09:00',
+            hms: this.data.fixedTimeHms || `${this.data.fixedTimeHm || '09:00'}:00`,
+            datePart: this.data.fixedDateOnlyStr || '',
+            weekStr: this.data.fixedWeekStr || '',
+            dateWeek: this.data.fixedDateWeek || '',
+            fullTs: this.data.fixedFullTs || ''
+          }
+        : getTimeStrings(this.data.ntpOffsetMs);
+
       const validCoord = Boolean(
         (this.data.hasRealFix || this.data.isManualCoord) &&
         !(Number(this.data.gcjLat) === 0 && Number(this.data.gcjLon) === 0)
@@ -155,6 +190,13 @@ Component({
         coordFull = `${coordOnly}${tagPart}${accPart}`;
       }
 
+      const pal = resolveWatermarkTheme(
+        this.data.cardTheme,
+        this.data.bgAlphaMode,
+        this.data.accentHex,
+        this.data.antiTamperMode
+      );
+
       this.setData({
         timeHm: t.hm,
         timeHms: t.hms,
@@ -166,12 +208,27 @@ Component({
         liveCoordOnlyStr: coordOnly,
         liveCoordStr: coordFull,
         liveEnvStr: this._buildEnvStr(),
-        liveAntiTamperShort: this._computeSig(t.fullTs)
+        liveAntiTamperShort: this._computeSig(t.fullTs),
+        resolvedCardBg: pal.theme === 'dark' && this.data.cardBgRgba ? this.data.cardBgRgba : pal.cardBg,
+        resolvedBorder: pal.borderColor,
+        resolvedAccent: pal.accent,
+        resolvedTextPrimary: pal.primaryText,
+        resolvedTextSecondary: pal.secondaryText,
+        resolvedTextMuted: pal.mutedText,
+        resolvedNoteColor: pal.noteColor,
+        resolvedEnvColor: pal.envColor,
+        resolvedAntiColor: pal.antiColor,
+        resolvedDivider: pal.dividerColor,
+        resolvedHeaderFill: pal.headerFill,
+        resolvedQrBg: pal.qrBoxBg,
+        resolvedQrText: pal.qrLabelColor,
+        resolvedShadow: pal.shadowStyle,
+        isCleanTheme: pal.theme === 'clean'
       });
     },
 
     _refreshClock(force) {
-      if (!this.data.active && !force) return;
+      if ((!this.data.active && !force) || this.data.fixedFullTs) return;
       const t = getTimeStrings(this.data.ntpOffsetMs);
       const patch = {};
       if (t.hm !== this.data.timeHm) patch.timeHm = t.hm;

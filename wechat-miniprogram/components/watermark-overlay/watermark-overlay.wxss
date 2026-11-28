@@ -403,22 +403,32 @@
   flex-shrink: 0;
 }
 
-/* 二维码预览角标 */
+/* 无框净字模式 */
+.wm-tpl-card.clean-mode,
+.wm-tpl-grid.clean-mode,
+.wm-tpl-ledger.clean-mode,
+.wm-tpl-film-full.clean-mode {
+  border-color: transparent !important;
+  background-color: transparent !important;
+}
+
+/* 二维码轻量预览角标 */
 .wm-qr-preview-badge {
-  width: 118rpx;
+  width: 104rpx;
   background-color: rgba(11, 19, 43, 0.92);
-  border: 1.5px solid #38bdf8;
+  border: 1.5rpx solid #38bdf8;
   border-radius: 14rpx;
-  padding: 8rpx;
+  padding: 6rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
   flex-shrink: 0;
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.16);
 }
 
 .wm-qr-box {
-  width: 96rpx;
-  height: 96rpx;
+  width: 86rpx;
+  height: 86rpx;
   background-color: #ffffff;
   border-radius: 6rpx;
   position: relative;
@@ -429,25 +439,25 @@
 
 .wm-qr-finder {
   position: absolute;
-  width: 24rpx;
-  height: 24rpx;
-  border: 4rpx solid #000000;
+  width: 22rpx;
+  height: 22rpx;
+  border: 3.5rpx solid #111827;
   box-sizing: border-box;
 }
 
-.wm-qr-finder.tl { top: 8rpx; left: 8rpx; }
-.wm-qr-finder.tr { top: 8rpx; right: 8rpx; }
-.wm-qr-finder.bl { bottom: 8rpx; left: 8rpx; }
+.wm-qr-finder.tl { top: 7rpx; left: 7rpx; }
+.wm-qr-finder.tr { top: 7rpx; right: 7rpx; }
+.wm-qr-finder.bl { bottom: 7rpx; left: 7rpx; }
 
 .wm-qr-center-dot {
-  font-size: 16rpx;
+  font-size: 15rpx;
   font-weight: bold;
   color: #0284c7;
 }
 
 .wm-qr-txt {
-  font-size: 16rpx;
+  font-size: 15rpx;
   font-weight: bold;
-  margin-top: 6rpx;
+  margin-top: 5rpx;
   white-space: nowrap;
 }

@@ -780,6 +780,183 @@ function parseLocationPayload(rawInput) {
   return null;
 }
 
+function resolveWatermarkTheme(cardTheme, bgAlphaMode, accentHex, antiTamperMode) {
+  const theme = cardTheme === 'light' || cardTheme === 'clean' ? cardTheme : 'dark';
+  const alphaIdx = bgAlphaMode === 0 || bgAlphaMode === 2 ? Number(bgAlphaMode) : 1;
+  const rawAccent = accentHex || '#38bdf8';
+
+  if (theme === 'light') {
+    const lightAccents = {
+      '#38bdf8': '#0284c7',
+      '#34d399': '#059669',
+      '#fbbf24': '#d97706',
+      '#f87171': '#dc2626'
+    };
+    const accent = lightAccents[rawAccent.toLowerCase()] || rawAccent;
+    const bgs = [
+      'rgba(255, 255, 255, 0.72)',
+      'rgba(255, 255, 255, 0.90)',
+      'rgba(255, 255, 255, 0.97)'
+    ];
+    return {
+      theme,
+      cardBg: bgs[alphaIdx],
+      hasBorder: true,
+      borderColor: accent,
+      primaryText: '#111827',
+      secondaryText: '#374151',
+      mutedText: '#6b7280',
+      labelMuted: '#6b7280',
+      accent,
+      noteColor: '#b45309',
+      envColor: '#047857',
+      antiColor: '#059669',
+      dividerColor: 'rgba(15, 23, 42, 0.12)',
+      headerFill: 'rgba(37, 99, 235, 0.08)',
+      qrBoxBg: 'rgba(255, 255, 255, 0.95)',
+      qrLabelColor: antiTamperMode ? '#059669' : accent,
+      shadowStyle: 'none'
+    };
+  }
+
+  if (theme === 'clean') {
+    return {
+      theme,
+      cardBg: 'rgba(0, 0, 0, 0)',
+      hasBorder: false,
+      borderColor: 'transparent',
+      primaryText: '#ffffff',
+      secondaryText: '#f1f5f9',
+      mutedText: '#e2e8f0',
+      labelMuted: '#e2e8f0',
+      accent: rawAccent,
+      noteColor: '#fde68a',
+      envColor: '#a7f3d0',
+      antiColor: '#34d399',
+      dividerColor: 'rgba(255, 255, 255, 0.28)',
+      headerFill: 'rgba(0, 0, 0, 0)',
+      qrBoxBg: 'rgba(255, 255, 255, 0.92)',
+      qrLabelColor: '#111827',
+      shadowStyle: '0 2rpx 10rpx rgba(0, 0, 0, 0.85)'
+    };
+  }
+
+  const darkBgs = [
+    'rgba(11, 19, 43, 0.56)',
+    'rgba(11, 19, 43, 0.84)',
+    'rgba(11, 19, 43, 0.94)'
+  ];
+  return {
+    theme: 'dark',
+    cardBg: darkBgs[alphaIdx],
+    hasBorder: true,
+    borderColor: rawAccent,
+    primaryText: '#ffffff',
+    secondaryText: '#e2e8f0',
+    mutedText: '#94a3b8',
+    labelMuted: '#cbd5e1',
+    accent: rawAccent,
+    noteColor: '#fde68a',
+    envColor: '#a7f3d0',
+    antiColor: '#34d399',
+    dividerColor: 'rgba(255, 255, 255, 0.16)',
+    headerFill: 'rgba(56, 189, 248, 0.22)',
+    qrBoxBg: 'rgba(11, 19, 43, 0.92)',
+    qrLabelColor: antiTamperMode ? '#34d399' : rawAccent,
+    shadowStyle: '0 2rpx 8rpx rgba(0, 0, 0, 0.78)'
+  };
+}
+
+function incrementStationLabel(label) {
+  const s = String(label || '').trim() || '实拍点位';
+  const match = s.match(/^(.*?)(\d+)([^\d]*)$/);
+  if (!match) {
+    return `${s} #2`;
+  }
+  const prefix = match[1];
+  const numStr = match[2];
+  const suffix = match[3];
+  const nextVal = String(parseInt(numStr, 10) + 1);
+  const padded = numStr.length > 1 && nextVal.length < numStr.length
+    ? nextVal.padStart(numStr.length, '0')
+    : nextVal;
+  return `${prefix}${padded}${suffix}`;
+}
+
+function encodePresetSharePayload(cfg) {
+  const c = cfg || {};
+  const minimal = {
+    v: 25,
+    n: String(c.name || c.customTitle || '同款水印').slice(0, 18),
+    t: Number(c.styleTemplate) || 0,
+    th: c.cardTheme || 'dark',
+    a: c.bgAlphaMode !== undefined ? Number(c.bgAlphaMode) : 1,
+    ac: Number(c.accentColorIndex) || 0,
+    fs: Number(c.fontScale) || 1,
+    br: c.bottomRight ? 1 : 0,
+    sc: c.showBottomScrim ? 1 : 0,
+    ct: String(c.customTitle || '现场点位核验').slice(0, 18),
+    cs: c.coordSys || 'WGS-84',
+    dm: c.useDms ? 1 : 0,
+    sT: c.showTime !== false ? 1 : 0,
+    sL: c.showLoc !== false ? 1 : 0,
+    sC: c.showCoords !== false ? 1 : 0,
+    sG: c.showCoordTag !== false ? 1 : 0,
+    sP: c.showAccuracy !== false ? 1 : 0,
+    sA: c.showAddress ? 1 : 0,
+    sN: c.showNote !== false ? 1 : 0,
+    sE: c.showEnv ? 1 : 0,
+    sQ: c.showQr !== false ? 1 : 0,
+    nt: String(c.note || '').slice(0, 30)
+  };
+  return 'AMAP_WM_V25:' + JSON.stringify(minimal);
+}
+
+function decodePresetSharePayload(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  let s = raw.trim();
+  if (s.indexOf('%7B') !== -1 || s.indexOf('AMAP_WM_V25%3A') !== -1) {
+    try {
+      s = decodeURIComponent(s);
+    } catch (e) {}
+  }
+  const idx = s.indexOf('AMAP_WM_V25:');
+  if (idx === -1) return null;
+  const jsonPart = s.slice(idx + 'AMAP_WM_V25:'.length).trim();
+  try {
+    const m = JSON.parse(jsonPart);
+    if (!m || typeof m !== 'object') return null;
+    const palHexes = ['#38bdf8', '#34d399', '#fbbf24', '#f87171'];
+    const acIdx = Number(m.ac) || 0;
+    return {
+      name: String(m.n || '好友分享水印').slice(0, 18),
+      styleTemplate: Number(m.t) || 0,
+      cardTheme: m.th === 'light' || m.th === 'clean' ? m.th : 'dark',
+      bgAlphaMode: m.a !== undefined ? Number(m.a) : 1,
+      accentColorIndex: acIdx,
+      accentHex: palHexes[acIdx] || '#38bdf8',
+      fontScale: Number(m.fs) || 1,
+      bottomRight: Boolean(m.br),
+      showBottomScrim: Boolean(m.sc),
+      customTitle: String(m.ct || '现场点位核验').slice(0, 18),
+      coordSys: m.cs || 'WGS-84',
+      useDms: Boolean(m.dm),
+      showTime: m.sT !== 0,
+      showLoc: m.sL !== 0,
+      showCoords: m.sC !== 0,
+      showCoordTag: m.sG !== 0,
+      showAccuracy: m.sP !== 0,
+      showAddress: Boolean(m.sA),
+      showNote: m.sN !== 0,
+      showEnv: Boolean(m.sE),
+      showQr: m.sQ !== 0,
+      note: String(m.nt || '').slice(0, 30)
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
 function inferSmartPoiFromCoords() {
   // 真实周边 POI 由 utils/poi_service.js 通过云函数逆地理编码动态获取；
   // 此函数仅作为纯离线兜底快捷词，不再使用 10 城市 55km 粗粒度假地名误导用户
@@ -815,5 +992,9 @@ module.exports = {
   encodeQrMatrix,
   buildAmapJumpUrl,
   parseLocationPayload,
+  resolveWatermarkTheme,
+  incrementStationLabel,
+  encodePresetSharePayload,
+  decodePresetSharePayload,
   inferSmartPoiFromCoords
 };

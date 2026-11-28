@@ -1,9 +1,9 @@
 /**
- * 极速高德水印相机 v2.0 · 主取景页控制器
- * - 清爽日间 UI + 双列可视化水印选择 + 开关清单编辑与单页下钻
- * - 支持「无水印原图拍摄」（保留 rawPath，随时在相册详情补加水印）
- * - 支持各模板独立记忆配色/字号/透明度，并可收藏自定义方案至「我的常用」
- * - 快门零云函数阻塞（纯离线秒拍 + 后台异步队列），文本编辑按规范接入云安全校验
+ * 极速高德水印相机 v2.5 · 主取景页控制器
+ * v2.5 核心升级：
+ * - 画幅切换 (3:4 构图 / 全屏)、质感主题 (经典深色 / 清透浅白 / 无框净字) 预览导出一致
+ * - 常用点位收藏库 + 智能桩号 +1 + View 2 行内快选点位与 10s 自动时钟刷新
+ * - 水印同款配置口令复制/导入 + 微信好友转发一键应用
  */
 
 const {
@@ -15,7 +15,10 @@ const {
   getTimeStrings,
   computeAntiTamperHash,
   verifyAntiTamperHash,
-  parseLocationPayload
+  parseLocationPayload,
+  incrementStationLabel,
+  encodePresetSharePayload,
+  decodePresetSharePayload
 } = require('../../utils/coord_qr.js');
 
 const {
@@ -64,23 +67,29 @@ const BG_ALPHA_PRESETS = [
   'rgba(11, 19, 43, 0.94)'
 ];
 
+const THEME_LABELS = {
+  dark: '经典深色',
+  light: '清透浅白',
+  clean: '无框净字'
+};
+
 const TEMPLATE_CATALOG = [
-  { id: 0, name: '大字时间', category: 'daily', tag: '通用', keywords: '大字时间打卡极简天气日常' },
-  { id: 1, name: '巡检卡片', category: 'work', tag: '推荐', keywords: '工程巡检卡片现场外业记录' },
-  { id: 2, name: '网格测绘', category: 'gis', tag: '测绘', keywords: '经纬网格测绘坐标定桩GIS' },
-  { id: 3, name: '胶片底栏', category: 'daily', tag: '极简', keywords: '极简胶片底栏风景通透打卡' },
-  { id: 4, name: '标准台账', category: 'work', tag: '台账', keywords: '外业标准台账清单验收记录' }
+  { id: 0, name: '大字时间', shortName: '大字', category: 'daily', tag: '通用', keywords: '大字时间打卡极简天气日常' },
+  { id: 1, name: '巡检卡片', shortName: '卡片', category: 'work', tag: '推荐', keywords: '工程巡检卡片现场外业记录' },
+  { id: 2, name: '网格测绘', shortName: '网格', category: 'gis', tag: '测绘', keywords: '经纬网格测绘坐标定桩GIS' },
+  { id: 3, name: '胶片底栏', shortName: '胶片', category: 'daily', tag: '极简', keywords: '极简胶片底栏风景通透打卡' },
+  { id: 4, name: '标准台账', shortName: '台账', category: 'work', tag: '台账', keywords: '外业标准台账清单验收记录' }
 ];
 
 const WM_FIELD_TITLES = {
   time: '真实时间与授时',
-  poi: '地点简称与位置',
+  poi: '地点简称与点位库',
   coords: '经纬度与坐标系',
   address: '详细地址',
   note: '现场备注',
   env: '海拔与方位',
   qr: '高德定位二维码',
-  style: '卡片标题与样式'
+  style: '质感主题与标题'
 };
 
 function getFontScaleLabel(scale) {
@@ -90,8 +99,13 @@ function getFontScaleLabel(scale) {
   return '标准';
 }
 
+function getThemeLabel(theme) {
+  return THEME_LABELS[theme] || '经典深色';
+}
+
 function getDefaultTemplateStyle() {
   return {
+    cardTheme: 'dark',
     accentColorIndex: 0,
     fontScale: 1,
     bgAlphaMode: 1,
@@ -108,6 +122,9 @@ Page({
     menuBtnRightSpace: 104,
     pageActive: true,
     cameraReady: false,
+    aspectMode: 'full',
+    vf34WidthPx: 0,
+    vf34HeightPx: 0,
     devicePosition: 'back',
     flashMode: 'off',
     flashLabel: '关',
@@ -130,18 +147,23 @@ Page({
     noWatermark: false,
     showBottomScrim: false,
     tplNames: ['大字时间', '巡检卡片', '网格测绘', '胶片底栏', '标准台账'],
+    tplShortNames: ['大字', '卡片', '网格', '胶片', '台账'],
     tplCards: TEMPLATE_CATALOG,
     filteredTplCards: TEMPLATE_CATALOG,
     customPresets: [],
     filteredPresets: [],
     activePresetId: '',
     templateStyles: {},
+    customPois: ['施工现场', '1号巡检点', '隐患排查点'],
+    quickInlinePois: FALLBACK_QUICK_POIS,
     quickTitleTags: ['现场点位核验', '工程巡检记录', '隐蔽工程验收', '外业测绘定桩', '安全隐患排查'],
     quickNoteTags: ['核验合格', '定位已校准', '施工进行中', '待整改复核', '初检通过'],
     accentColors: ACCENT_PALETTE,
     accentColorIndex: 0,
     accentHex: '#38bdf8',
     accentName: '天际蓝',
+    cardTheme: 'dark',
+    themeLabel: '经典深色',
     fontScale: 1,
     fontScaleLabel: '标准',
     bgAlphaMode: 1,
@@ -200,7 +222,7 @@ Page({
     wmSearchQuery: '',
     wmCategory: 'all',
     wmEditField: 'poi',
-    wmFieldTitle: '地点简称与位置',
+    wmFieldTitle: '地点简称与点位库',
     wmOverlayLiftPx: 180,
     liveTimeHm: '--:--',
     liveDateStr: '',
@@ -212,7 +234,9 @@ Page({
     showWmModal: false,
     showPoiModal: false,
     sharedBannerVisible: false,
-    sharedPoint: null
+    sharedPoint: null,
+    sharedPresetBannerVisible: false,
+    sharedPreset: null
   },
 
   onLoad(query) {
@@ -338,8 +362,37 @@ Page({
     }
   },
 
+  onReady() {
+    this.measureViewfinderStage();
+  },
+
+  measureViewfinderStage() {
+    const run = () => {
+      try {
+        const q = wx.createSelectorQuery();
+        q.select('.viewfinder-wrap').boundingClientRect();
+        q.exec(res => {
+          const rect = res && res[0];
+          if (!rect || !rect.width || !rect.height) return;
+          const maxW = Math.max(200, Math.round(rect.width - 14));
+          const maxH = Math.max(240, Math.round(rect.height - 6));
+          let h34 = Math.min(maxH, Math.round((maxW * 4) / 3));
+          let w34 = Math.round((h34 * 3) / 4);
+          if (w34 > maxW) {
+            w34 = maxW;
+            h34 = Math.round((w34 * 4) / 3);
+          }
+          this.setData({ vf34WidthPx: w34, vf34HeightPx: h34 });
+        });
+      } catch (e) {}
+    };
+    if (typeof wx.nextTick === 'function') wx.nextTick(run);
+    else setTimeout(run, 50);
+  },
+
   onHide() {
     this.flushInputBuffers();
+    this.stopModalClockTicker();
     this.setData({ pageActive: false });
     this.stopLocationPolling();
     this.stopCompassTracking();
@@ -348,12 +401,29 @@ Page({
   onUnload() {
     this.flushInputBuffers();
     this.clearAllInputTimers();
+    this.stopModalClockTicker();
     this.stopLocationPolling();
     this.stopCompassTracking();
     if (this._countdownTimer) clearInterval(this._countdownTimer);
     if (this._bootFallbackTimer) clearTimeout(this._bootFallbackTimer);
     if (this._focusTimer) clearTimeout(this._focusTimer);
     if (this._tplToastTimer) clearTimeout(this._tplToastTimer);
+  },
+
+  startModalClockTicker() {
+    if (this._modalClockTimer) return;
+    this._modalClockTimer = setInterval(() => {
+      if (this.data.showWmModal) {
+        this.syncDrawerPreviewStrings();
+      }
+    }, 10000);
+  },
+
+  stopModalClockTicker() {
+    if (this._modalClockTimer) {
+      clearInterval(this._modalClockTimer);
+      this._modalClockTimer = null;
+    }
   },
 
   clearAllInputTimers() {
@@ -399,6 +469,7 @@ Page({
       const src = rawMap && rawMap[k] && typeof rawMap[k] === 'object' ? rawMap[k] : {};
       const def = getDefaultTemplateStyle();
       out[k] = {
+        cardTheme: src.cardTheme === 'light' || src.cardTheme === 'clean' ? src.cardTheme : def.cardTheme,
         accentColorIndex: src.accentColorIndex !== undefined ? Number(src.accentColorIndex) : def.accentColorIndex,
         fontScale: Number(src.fontScale) || def.fontScale,
         bgAlphaMode: src.bgAlphaMode !== undefined ? Number(src.bgAlphaMode) : def.bgAlphaMode,
@@ -407,6 +478,22 @@ Page({
       };
     }
     return out;
+  },
+
+  buildQuickInlinePois(nearbyList, customList) {
+    const out = [];
+    const seen = new Set();
+    const push = s => {
+      const v = String(s || '').trim();
+      if (!v || seen.has(v)) return;
+      seen.add(v);
+      out.push(v);
+    };
+    (nearbyList || []).forEach(push);
+    if (!this.data.antiTamperMode) {
+      (customList || []).forEach(push);
+    }
+    return out.slice(0, 12);
   },
 
   filterTplCardsList(category, query) {
@@ -464,7 +551,8 @@ Page({
       liveCoordShort: coordShort,
       livePreviewTime: `${t.fullTs} ${t.weekStr}`,
       livePreviewCoord: coordFull,
-      livePreviewEnv
+      livePreviewEnv,
+      quickInlinePois: this.buildQuickInlinePois(this.data.nearbyPois, this.data.customPois)
     });
   },
 
@@ -485,6 +573,7 @@ Page({
       const normalizedStyles = this.normalizeTemplateStyles(savedCfg.templateStyles);
       if (savedCfg.accentColorIndex !== undefined && !savedCfg.templateStyles) {
         normalizedStyles[String(tpl)] = {
+          cardTheme: savedCfg.cardTheme || 'dark',
           accentColorIndex: Number(savedCfg.accentColorIndex) || 0,
           fontScale: Number(savedCfg.fontScale) || 1,
           bgAlphaMode: savedCfg.bgAlphaMode !== undefined ? Number(savedCfg.bgAlphaMode) : 1,
@@ -496,15 +585,24 @@ Page({
       const idx = savedCfg.accentColorIndex !== undefined ? Number(savedCfg.accentColorIndex) : activeStyle.accentColorIndex;
       const alphaIdx = savedCfg.bgAlphaMode !== undefined ? Number(savedCfg.bgAlphaMode) : activeStyle.bgAlphaMode;
       const fScale = Number(savedCfg.fontScale) || activeStyle.fontScale || 1;
+      const cardTheme = savedCfg.cardTheme || activeStyle.cardTheme || 'dark';
       const pal = ACCENT_PALETTE[idx] || ACCENT_PALETTE[0];
       const presets = Array.isArray(savedCfg.customPresets) ? savedCfg.customPresets : [];
+      const savedCustomPois = Array.isArray(savedCfg.customPois) && savedCfg.customPois.length > 0
+        ? savedCfg.customPois
+        : ['施工现场', '1号巡检点', '隐患排查点'];
 
       patch.styleTemplate = tpl;
+      patch.aspectMode = savedCfg.aspectMode === '3:4' ? '3:4' : 'full';
       patch.noWatermark = Boolean(savedCfg.noWatermark);
       patch.templateStyles = normalizedStyles;
       patch.customPresets = presets;
       patch.filteredPresets = presets;
+      patch.customPois = savedCustomPois;
+      patch.quickInlinePois = this.buildQuickInlinePois(FALLBACK_QUICK_POIS, savedCustomPois);
       patch.activePresetId = savedCfg.activePresetId || '';
+      patch.cardTheme = cardTheme;
+      patch.themeLabel = getThemeLabel(cardTheme);
       patch.showBottomScrim = savedCfg.showBottomScrim !== undefined ? Boolean(savedCfg.showBottomScrim) : activeStyle.showBottomScrim;
       patch.coordSys = savedCfg.coordSys || 'WGS-84';
       patch.useDms = Boolean(savedCfg.useDms);
@@ -559,6 +657,7 @@ Page({
     const nextStyles = {
       ...(this.data.templateStyles || {}),
       [tplKey]: {
+        cardTheme: this.data.cardTheme || 'dark',
         accentColorIndex: this.data.accentColorIndex,
         fontScale: this.data.fontScale,
         bgAlphaMode: this.data.bgAlphaMode,
@@ -568,9 +667,12 @@ Page({
     };
     saveUserConfig({
       styleTemplate: this.data.styleTemplate,
+      aspectMode: this.data.aspectMode,
       noWatermark: this.data.noWatermark,
+      cardTheme: this.data.cardTheme,
       templateStyles: nextStyles,
       customPresets: this.data.customPresets || [],
+      customPois: this.data.customPois || [],
       activePresetId: this.data.activePresetId || '',
       showBottomScrim: this.data.showBottomScrim,
       coordSys: this.data.coordSys,
@@ -602,6 +704,8 @@ Page({
     if (!app || !app.globalData) return;
     app.globalData.liveConfigSnapshot = {
       styleTemplate: this.data.styleTemplate,
+      cardTheme: this.data.cardTheme,
+      aspectMode: this.data.aspectMode,
       noWatermark: this.data.noWatermark,
       showBottomScrim: this.data.showBottomScrim,
       customTitle: this.data.customTitle,
@@ -753,6 +857,16 @@ Page({
 
   consumeLaunchQuery(query) {
     if (!query) return;
+    if (query.act === 'preset' && query.p) {
+      const parsedPreset = decodePresetSharePayload(query.p);
+      if (parsedPreset) {
+        this.setData({
+          sharedPresetBannerVisible: true,
+          sharedPreset: parsedPreset
+        });
+        return;
+      }
+    }
     let parsed = null;
     if (query.q) {
       parsed = parseLocationPayload(query.q);
@@ -784,6 +898,55 @@ Page({
         sharedPoint: parsed
       });
     }
+  },
+
+  async applySharedPreset() {
+    const preset = this.data.sharedPreset;
+    if (!preset) return;
+    const texts = [preset.name, preset.customTitle, preset.note].filter(Boolean);
+    if (texts.length > 0) {
+      wx.showLoading({ title: '安全合规校验中...' });
+      const secRes = await checkTextsSecurity(texts, 3);
+      wx.hideLoading();
+      if (!secRes.pass) {
+        showViolationModal(secRes.message);
+        return;
+      }
+    }
+
+    const basePatch = this._buildPresetPatch(preset);
+    const presetId = `preset_${Date.now()}`;
+    const savedObj = {
+      ...preset,
+      id: presetId,
+      cardTheme: basePatch.cardTheme,
+      accentColorIndex: basePatch.accentColorIndex,
+      accentHex: basePatch.accentHex,
+      bgAlphaMode: basePatch.bgAlphaMode,
+      cardBgRgba: basePatch.cardBgRgba
+    };
+
+    const nextPresets = [savedObj, ...(this.data.customPresets || [])].slice(0, 20);
+    const patch = {
+      ...basePatch,
+      sharedPresetBannerVisible: false,
+      sharedPreset: null,
+      activePresetId: presetId,
+      customPresets: nextPresets,
+      filteredPresets: this.filterCustomPresetsList(nextPresets, this.data.wmSearchQuery)
+    };
+
+    this.setData(patch, () => {
+      if (this.data.showEnv) this.startCompassTracking();
+      else this.stopCompassTracking();
+      this.syncDrawerPreviewStrings();
+      this.persistUserConfig();
+      wx.showToast({ title: `已应用「${preset.name}」`, icon: 'success' });
+    });
+  },
+
+  closeSharedPresetBanner() {
+    this.setData({ sharedPresetBannerVisible: false, sharedPreset: null });
   },
 
   openSharedLocationInMap() {
@@ -878,6 +1041,7 @@ Page({
     const updatedStyles = {
       ...(this.data.templateStyles || {}),
       [curKey]: {
+        cardTheme: this.data.cardTheme || 'dark',
         accentColorIndex: this.data.accentColorIndex,
         fontScale: this.data.fontScale,
         bgAlphaMode: this.data.bgAlphaMode,
@@ -887,6 +1051,7 @@ Page({
     };
     const nextKey = String(idx);
     const savedNextStyle = updatedStyles[nextKey] || getDefaultTemplateStyle();
+    const nextTheme = savedNextStyle.cardTheme === 'light' || savedNextStyle.cardTheme === 'clean' ? savedNextStyle.cardTheme : 'dark';
     const colorIdx = savedNextStyle.accentColorIndex !== undefined ? Number(savedNextStyle.accentColorIndex) : 0;
     const pal = ACCENT_PALETTE[colorIdx] || ACCENT_PALETTE[0];
     const alphaIdx = savedNextStyle.bgAlphaMode !== undefined ? Number(savedNextStyle.bgAlphaMode) : 1;
@@ -897,6 +1062,8 @@ Page({
       styleTemplate: idx,
       activePresetId: '',
       templateStyles: updatedStyles,
+      cardTheme: nextTheme,
+      themeLabel: getThemeLabel(nextTheme),
       accentColorIndex: colorIdx,
       accentHex: pal.hex,
       accentName: pal.name,
@@ -1053,10 +1220,12 @@ Page({
     const res = await resolveNearbyPoi(gcjLat, gcjLon, { forceRefresh: Boolean(forceRefresh) });
     if (reqId !== this._poiReqSeq) return;
 
+    const nearbyPois = res.nearbyPois && res.nearbyPois.length > 0 ? res.nearbyPois : FALLBACK_QUICK_POIS;
     const patch = {
       poiLoading: false,
-      nearbyPois: res.nearbyPois && res.nearbyPois.length > 0 ? res.nearbyPois : FALLBACK_QUICK_POIS,
-      nearbyPoiDetails: res.nearbyPoiDetails || []
+      nearbyPois,
+      nearbyPoiDetails: res.nearbyPoiDetails || [],
+      quickInlinePois: this.buildQuickInlinePois(nearbyPois, this.data.customPois)
     };
 
     if (typeof res.serverOffsetMs === 'number') {
@@ -1239,9 +1408,35 @@ Page({
     });
   },
 
+  toggleAspectMode() {
+    const nextMode = this.data.aspectMode === '3:4' ? 'full' : '3:4';
+    this.setData({ aspectMode: nextMode }, () => {
+      if (nextMode === '3:4') {
+        this.measureViewfinderStage();
+      }
+      this.persistUserConfig();
+      wx.showToast({
+        title: nextMode === '3:4' ? '已切换 3:4 构图取景' : '已切换全屏取景',
+        icon: 'none'
+      });
+    });
+  },
+
   selectTemplate(e) {
     const idx = Number(e.currentTarget.dataset.idx);
     this.applyTemplateIndex(idx, false);
+  },
+
+  selectCardTheme(e) {
+    const theme = e.currentTarget.dataset.theme;
+    if (theme !== 'dark' && theme !== 'light' && theme !== 'clean') return;
+    this.setData(
+      {
+        cardTheme: theme,
+        themeLabel: getThemeLabel(theme)
+      },
+      () => this.persistUserConfig()
+    );
   },
 
   selectCoordSystem(e) {
@@ -1448,6 +1643,8 @@ Page({
 
         const snapshotCfg = {
           styleTemplate: this.data.styleTemplate,
+          cardTheme: this.data.cardTheme || 'dark',
+          aspectMode: this.data.aspectMode || 'full',
           noWatermark: Boolean(this.data.noWatermark),
           showBottomScrim: this.data.showBottomScrim,
           customTitle: this.data.customTitle,
@@ -1675,12 +1872,18 @@ Page({
     const run = () => {
       try {
         const q = wx.createSelectorQuery();
-        q.select('.viewfinder-wrap').boundingClientRect();
+        q.select('.viewfinder-stage').boundingClientRect();
+        q.select('.gps-pill').boundingClientRect();
         q.select('#wmBottomSheet').boundingClientRect();
         q.exec(res => {
-          if (!res || !res[0] || !res[1]) return;
-          const overlap = Math.max(0, Math.round(res[0].bottom - res[1].top + 8));
-          if (overlap > 0 && overlap !== this.data.wmOverlayLiftPx) {
+          const vfRect = res && res[0];
+          const gpsRect = res && res[1];
+          const sheetRect = res && res[2];
+          if (!vfRect || !sheetRect) return;
+          const gpsBottomRel = gpsRect ? Math.max(0, gpsRect.bottom - vfRect.top) : 64;
+          const maxLift = Math.max(0, Math.round(vfRect.height - (gpsBottomRel + 130)));
+          const overlap = Math.min(maxLift, Math.max(0, Math.round(vfRect.bottom - sheetRect.top + 8)));
+          if (overlap !== this.data.wmOverlayLiftPx) {
             this.setData({ wmOverlayLiftPx: overlap });
           }
         });
@@ -1769,6 +1972,7 @@ Page({
   openWatermarkModal() {
     this.syncDrawerPreviewStrings();
     this.refreshFilteredCatalogs();
+    this.startModalClockTicker();
     this.setData(
       {
         showPoiModal: false,
@@ -1784,6 +1988,7 @@ Page({
     this.flushInputBuffers();
     const ok = await this.verifyDirtyTextsBeforeSave(['customTitle', 'shortPoi', 'fullAddr', 'note']);
     if (!ok) return;
+    this.stopModalClockTicker();
     this.persistUserConfig();
     this.setData({
       showWmModal: false,
@@ -1796,6 +2001,7 @@ Page({
     this.flushInputBuffers();
     const ok = await this.verifyDirtyTextsBeforeSave(['customTitle', 'shortPoi', 'fullAddr', 'note']);
     if (!ok) return;
+    this.stopModalClockTicker();
     this.setData(
       {
         noWatermark: false,
@@ -1936,6 +2142,7 @@ Page({
           id: presetId,
           name,
           styleTemplate: this.data.styleTemplate,
+          cardTheme: this.data.cardTheme || 'dark',
           accentColorIndex: this.data.accentColorIndex,
           accentHex: this.data.accentHex,
           fontScale: this.data.fontScale,
@@ -1975,25 +2182,17 @@ Page({
     });
   },
 
-  onTapPresetCard(e) {
-    const id = e.currentTarget.dataset.id;
-    const preset = (this.data.customPresets || []).find(p => p && p.id === id);
-    if (!preset) return;
-
-    if (!this.data.noWatermark && this.data.activePresetId === id) {
-      this.enterWmEditor();
-      return;
-    }
-
+  _buildPresetPatch(preset) {
     const colorIdx = Number(preset.accentColorIndex) || 0;
     const pal = ACCENT_PALETTE[colorIdx] || ACCENT_PALETTE[0];
     const alphaIdx = preset.bgAlphaMode !== undefined ? Number(preset.bgAlphaMode) : 1;
     const fScale = Number(preset.fontScale) || 1;
-
+    const theme = preset.cardTheme === 'light' || preset.cardTheme === 'clean' ? preset.cardTheme : 'dark';
     const patch = {
       noWatermark: false,
-      activePresetId: preset.id,
       styleTemplate: Number(preset.styleTemplate) || 0,
+      cardTheme: theme,
+      themeLabel: getThemeLabel(theme),
       accentColorIndex: colorIdx,
       accentHex: preset.accentHex || pal.hex,
       accentName: pal.name,
@@ -2019,6 +2218,23 @@ Page({
     if (!this.data.antiTamperMode && preset.note !== undefined) {
       patch.note = preset.note;
     }
+    return patch;
+  },
+
+  onTapPresetCard(e) {
+    const id = e.currentTarget.dataset.id;
+    const preset = (this.data.customPresets || []).find(p => p && p.id === id);
+    if (!preset) return;
+
+    if (!this.data.noWatermark && this.data.activePresetId === id) {
+      this.enterWmEditor();
+      return;
+    }
+
+    const patch = {
+      ...this._buildPresetPatch(preset),
+      activePresetId: preset.id
+    };
 
     this.setData(patch, () => {
       if (this.data.showEnv) this.startCompassTracking();
@@ -2043,6 +2259,190 @@ Page({
         wx.showToast({ title: '已删除该常用方案', icon: 'none' });
       }
     );
+  },
+
+  // ==================== v2.5 点位收藏库 / 桩号递增 / 配置口令分享 ====================
+  incrementCurrentStationPoi() {
+    if (this.data.antiTamperMode) {
+      wx.showToast({ title: '防伪模式已锁定地点简称', icon: 'none' });
+      return;
+    }
+    this.flushInputBuffers();
+    const cur = this.data.shortPoi === '定位中...' || this.data.shortPoi === '未开启定位'
+      ? '实拍点位'
+      : this.data.shortPoi;
+    const nextLabel = incrementStationLabel(cur);
+    this.setData(
+      {
+        shortPoi: nextLabel,
+        hasCustomPoi: true,
+        poiResolved: true
+      },
+      () => {
+        this.syncDrawerPreviewStrings();
+        this.persistUserConfig();
+        wx.showToast({ title: `已递增：${nextLabel}`, icon: 'none' });
+      }
+    );
+  },
+
+  async saveCurrentPoiToLibrary() {
+    if (this.data.antiTamperMode) {
+      wx.showToast({ title: '防伪模式不支持自定义收藏', icon: 'none' });
+      return;
+    }
+    this.flushInputBuffers();
+    const val = String(this.data.shortPoi || '').trim();
+    if (!val || val === '定位中...' || val === '未开启定位' || val === '识别周边地点...') {
+      wx.showToast({ title: '请先获取或输入有效地点', icon: 'none' });
+      return;
+    }
+    wx.showLoading({ title: '安全合规校验中...' });
+    const secRes = await checkTextsSecurity([val], 3);
+    wx.hideLoading();
+    if (!secRes.pass) {
+      showViolationModal(secRes.message);
+      return;
+    }
+    const nextCustom = [val, ...(this.data.customPois || []).filter(p => p !== val)].slice(0, 15);
+    this.setData(
+      {
+        customPois: nextCustom,
+        quickInlinePois: this.buildQuickInlinePois(this.data.nearbyPois, nextCustom)
+      },
+      () => {
+        this.persistUserConfig();
+        wx.showToast({ title: `已收藏「${val}」`, icon: 'success' });
+      }
+    );
+  },
+
+  selectCustomPoiTag(e) {
+    if (this.data.antiTamperMode) {
+      wx.showToast({ title: '防伪模式仅可点选周边真实地点', icon: 'none' });
+      return;
+    }
+    const poi = e.currentTarget.dataset.poi;
+    if (!poi) return;
+    this.setData(
+      {
+        shortPoi: poi,
+        hasCustomPoi: true,
+        poiResolved: true
+      },
+      () => {
+        this.syncDrawerPreviewStrings();
+        this.persistUserConfig();
+      }
+    );
+  },
+
+  deleteCustomPoiTag(e) {
+    const poi = e.currentTarget.dataset.poi;
+    if (!poi) return;
+    const nextCustom = (this.data.customPois || []).filter(p => p !== poi);
+    this.setData(
+      {
+        customPois: nextCustom,
+        quickInlinePois: this.buildQuickInlinePois(this.data.nearbyPois, nextCustom)
+      },
+      () => {
+        this.persistUserConfig();
+        wx.showToast({ title: '已移除收藏点位', icon: 'none' });
+      }
+    );
+  },
+
+  openPresetShareActions() {
+    this.flushInputBuffers();
+    wx.showActionSheet({
+      itemList: ['复制当前水印配置口令', '导入好友配置口令'],
+      success: res => {
+        if (res.tapIndex === 0) {
+          const token = this._buildCurrentPresetShareToken();
+          wx.setClipboardData({
+            data: token,
+            success: () => {
+              wx.showToast({ title: '已复制水印配置口令', icon: 'success' });
+            }
+          });
+        } else if (res.tapIndex === 1) {
+          this.promptImportPresetCode();
+        }
+      }
+    });
+  },
+
+  promptImportPresetCode() {
+    const showInput = prefill => {
+      wx.showModal({
+        title: '导入水印配置口令',
+        editable: true,
+        content: prefill || '',
+        placeholderText: '粘贴 AMAP_WM_V25:... 配置口令',
+        confirmText: '导入应用',
+        confirmColor: '#2563eb',
+        success: res => {
+          if (!res.confirm) return;
+          this.importPresetTokenString(res.content || '');
+        }
+      });
+    };
+    if (wx.getClipboardData) {
+      wx.getClipboardData({
+        success: clip => {
+          const val = String((clip && clip.data) || '');
+          showInput(val.indexOf('AMAP_WM_V25:') !== -1 ? val : '');
+        },
+        fail: () => showInput('')
+      });
+    } else {
+      showInput('');
+    }
+  },
+
+  async importPresetTokenString(raw) {
+    const parsed = decodePresetSharePayload(raw);
+    if (!parsed) {
+      wx.showToast({ title: '无效的水印配置口令', icon: 'none' });
+      return false;
+    }
+    const texts = [parsed.name, parsed.customTitle, parsed.note].filter(Boolean);
+    if (texts.length > 0) {
+      wx.showLoading({ title: '安全合规校验中...' });
+      const secRes = await checkTextsSecurity(texts, 3);
+      wx.hideLoading();
+      if (!secRes.pass) {
+        showViolationModal(secRes.message);
+        return false;
+      }
+    }
+
+    const basePatch = this._buildPresetPatch(parsed);
+    const presetId = `preset_${Date.now()}`;
+    const savedObj = {
+      ...parsed,
+      id: presetId,
+      accentHex: basePatch.accentHex,
+      cardBgRgba: basePatch.cardBgRgba
+    };
+    const nextPresets = [savedObj, ...(this.data.customPresets || [])].slice(0, 20);
+    this.setData(
+      {
+        ...basePatch,
+        activePresetId: presetId,
+        customPresets: nextPresets,
+        filteredPresets: this.filterCustomPresetsList(nextPresets, this.data.wmSearchQuery)
+      },
+      () => {
+        if (this.data.showEnv) this.startCompassTracking();
+        else this.stopCompassTracking();
+        this.syncDrawerPreviewStrings();
+        this.persistUserConfig();
+        wx.showToast({ title: `已导入「${parsed.name}」`, icon: 'success' });
+      }
+    );
+    return true;
   },
 
   // ==================== 开关回调 ====================
@@ -2138,8 +2538,43 @@ Page({
 
   noop() {},
 
-  onShareAppMessage() {
+  _buildCurrentPresetShareToken() {
+    const tplName = this.data.tplNames[this.data.styleTemplate] || '水印';
+    return encodePresetSharePayload({
+      name: `${tplName}·${this.data.customTitle || '同款'}`,
+      styleTemplate: this.data.styleTemplate,
+      cardTheme: this.data.cardTheme,
+      bgAlphaMode: this.data.bgAlphaMode,
+      accentColorIndex: this.data.accentColorIndex,
+      fontScale: this.data.fontScale,
+      bottomRight: this.data.bottomRight,
+      showBottomScrim: this.data.showBottomScrim,
+      customTitle: this.data.customTitle,
+      coordSys: this.data.coordSys,
+      useDms: this.data.useDms,
+      showTime: this.data.showTime,
+      showLoc: this.data.showLoc,
+      showCoords: this.data.showCoords,
+      showCoordTag: this.data.showCoordTag,
+      showAccuracy: this.data.showAccuracy,
+      showAddress: this.data.showAddress,
+      showNote: this.data.showNote,
+      showEnv: this.data.showEnv,
+      showQr: this.data.showQr,
+      note: this.data.antiTamperMode ? '' : (this.data.note || '')
+    });
+  },
+
+  onShareAppMessage(res) {
     this.flushInputBuffers();
+    if (res && res.target && res.target.dataset && res.target.dataset.sharetype === 'preset') {
+      const tplName = this.data.tplNames[this.data.styleTemplate] || '水印';
+      const token = this._buildCurrentPresetShareToken();
+      return {
+        title: `推荐我的水印样式：${this.data.customTitle || tplName}`,
+        path: `/pages/index/index?act=preset&p=${encodeURIComponent(token)}`
+      };
+    }
     const t = getTimeStrings(this.data.ntpOffsetMs);
     const canSign =
       this.data.antiTamperMode &&
@@ -2157,7 +2592,7 @@ Page({
     const extra = `&ntp=${ntpFlag}${note ? `&note=${note}` : ''}${sig ? `&sig=${sig}` : ''}`;
     if (!lat && !lon) {
       return {
-        title: '极速高德水印相机 v2.0',
+        title: '极速高德水印相机 v2.5',
         path: '/pages/index/index'
       };
     }

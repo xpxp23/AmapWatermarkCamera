@@ -22,155 +22,178 @@
     </view>
   </view>
 
-  <!-- 2. 沉浸式中央取景器（支持轻点对焦 + 左右滑动切模板） -->
-  <view
-    class="viewfinder-wrap"
-    bindtouchstart="onViewfinderTouchStart"
-    bindtouchend="onViewfinderTouchEnd"
-  >
-    <camera
-      wx:if="{{pageActive}}"
-      class="camera-view"
-      device-position="{{devicePosition}}"
-      flash="{{flashMode}}"
-      resolution="high"
-      frame-size="medium"
-      bindinitdone="onCameraInitDone"
-      binderror="onCameraError"
-    ></camera>
+  <!-- 2. 中央取景画布（支持 3:4 标准构图居中与全屏切换、轻点对焦、横滑切模板） -->
+  <view class="viewfinder-wrap">
+    <view
+      class="viewfinder-stage {{aspectMode === '3:4' ? 'ratio-3-4' : ''}}"
+      style="{{aspectMode === '3:4' && vf34HeightPx > 0 ? 'width:' + vf34WidthPx + 'px;height:' + vf34HeightPx + 'px;' : ''}}"
+      bindtouchstart="onViewfinderTouchStart"
+      bindtouchend="onViewfinderTouchEnd"
+    >
+      <camera
+        wx:if="{{pageActive}}"
+        class="camera-view"
+        device-position="{{devicePosition}}"
+        flash="{{flashMode}}"
+        resolution="high"
+        frame-size="medium"
+        bindinitdone="onCameraInitDone"
+        binderror="onCameraError"
+      ></camera>
 
-    <view wx:if="{{pageActive}}" class="viewfinder-hud-layer">
-      <!-- 冷启动过渡层 -->
-      <view wx:if="{{!cameraReady}}" class="camera-boot-overlay">
-        <view class="boot-lens-ring">
-          <view class="boot-lens-core"></view>
-        </view>
-        <text class="boot-title">正在开启高清取景...</text>
-        <text class="boot-sub">极速高德水印相机 v2.0</text>
-      </view>
-
-      <!-- 九宫格构图辅助线 -->
-      <view wx:if="{{showGridLines}}" class="grid-lines-overlay">
-        <view class="grid-v v1"></view>
-        <view class="grid-v v2"></view>
-        <view class="grid-h h1"></view>
-        <view class="grid-h h2"></view>
-      </view>
-
-      <!-- 轻点对焦指示框 -->
-      <view
-        wx:if="{{focusRingVisible}}"
-        class="focus-reticle"
-        style="left: {{focusX}}px; top: {{focusY}}px;"
-      ></view>
-
-      <!-- 横滑切换模板居中提示 -->
-      <view wx:if="{{templateToastText}}" class="tpl-hud-toast">
-        {{templateToastText}}
-      </view>
-
-      <!-- 顶部简洁状态栏：当前自动识别地点 + 精度 + 防伪/无水印/合成/离线状态 -->
-      <view class="hud-top-stack">
-        <view class="gps-pill" catchtouchstart="noop" catchtouchend="noop" catchtap="openPoiQuickModal">
-          <view class="gps-dot {{locationDenied ? 'denied' : (isManualCoord ? 'manual' : (hasRealFix ? 'fixed' : 'searching'))}}"></view>
-          <text class="gps-pill-poi">{{locationDenied ? '定位已关 · 点此开启' : shortPoi}}</text>
-          <text wx:if="{{!locationDenied && hasRealFix && accuracy}}" class="gps-pill-meta">±{{accuracy}}m</text>
-          <text wx:if="{{antiTamperMode}}" class="gps-pill-lock">防伪</text>
+      <view wx:if="{{pageActive}}" class="viewfinder-hud-layer">
+        <!-- 冷启动过渡层 -->
+        <view wx:if="{{!cameraReady}}" class="camera-boot-overlay">
+          <view class="boot-lens-ring">
+            <view class="boot-lens-core"></view>
+          </view>
+          <text class="boot-title">正在开启高清取景...</text>
+          <text class="boot-sub">极速高德水印相机 v2.5</text>
         </view>
 
-        <view wx:if="{{noWatermark}}" class="status-chip neutral" catchtouchstart="noop" catchtouchend="noop" catchtap="openWatermarkModal">
-          无水印原图拍摄中 · 点此启用水印
+        <!-- 九宫格构图辅助线 -->
+        <view wx:if="{{showGridLines}}" class="grid-lines-overlay">
+          <view class="grid-v v1"></view>
+          <view class="grid-v v2"></view>
+          <view class="grid-h h1"></view>
+          <view class="grid-h h2"></view>
         </view>
 
-        <view wx:if="{{pendingComposeCount > 0}}" class="status-chip blue">
-          后台合成中 ({{pendingComposeCount}})
+        <!-- 轻点对焦指示框 -->
+        <view
+          wx:if="{{focusRingVisible}}"
+          class="focus-reticle"
+          style="left: {{focusX}}px; top: {{focusY}}px;"
+        ></view>
+
+        <!-- 横滑切换模板居中提示 -->
+        <view wx:if="{{templateToastText}}" class="tpl-hud-toast">
+          {{templateToastText}}
         </view>
 
-        <view wx:if="{{offlinePendingCount > 0}}" class="status-chip amber" catchtouchstart="noop" catchtouchend="noop" catchtap="onTapOfflineReconcile">
-          {{isReconcilingOffline ? '正在补签授时...' : ('离线待补签 ' + offlinePendingCount + ' 张 · 点此补签')}}
+        <!-- 顶部简洁状态栏：抽屉弹出时自动精简只留单行位置胶囊防碰撞 -->
+        <view class="hud-top-stack {{showWmModal ? 'compact' : ''}}">
+          <view class="gps-pill" catchtouchstart="noop" catchtouchend="noop" catchtap="openPoiQuickModal">
+            <view class="gps-dot {{locationDenied ? 'denied' : (isManualCoord ? 'manual' : (hasRealFix ? 'fixed' : 'searching'))}}"></view>
+            <text class="gps-pill-poi">{{locationDenied ? '定位已关 · 点此开启' : shortPoi}}</text>
+            <text wx:if="{{!locationDenied && hasRealFix && accuracy}}" class="gps-pill-meta">±{{accuracy}}m</text>
+            <text wx:if="{{antiTamperMode}}" class="gps-pill-lock">防伪</text>
+          </view>
+
+          <block wx:if="{{!showWmModal}}">
+            <view wx:if="{{noWatermark}}" class="status-chip neutral" catchtouchstart="noop" catchtouchend="noop" catchtap="openWatermarkModal">
+              无水印原图拍摄中 · 点此启用水印
+            </view>
+
+            <view wx:if="{{pendingComposeCount > 0}}" class="status-chip blue">
+              后台合成中 ({{pendingComposeCount}})
+            </view>
+
+            <view wx:if="{{offlinePendingCount > 0}}" class="status-chip amber" catchtouchstart="noop" catchtouchend="noop" catchtap="onTapOfflineReconcile">
+              {{isReconcilingOffline ? '正在补签授时...' : ('离线待补签 ' + offlinePendingCount + ' 张 · 点此补签')}}
+            </view>
+          </block>
         </view>
-      </view>
 
-      <!-- 倒计时读秒层 -->
-      <view wx:if="{{countdownRemaining > 0}}" class="countdown-overlay">
-        <text class="countdown-num">{{countdownRemaining}}</text>
-      </view>
-
-      <!-- 快门闪白动效 -->
-      <view wx:if="{{shutterFlashVisible}}" class="shutter-flash-mask"></view>
-
-      <!-- 好友分享位置横幅 -->
-      <view wx:if="{{sharedBannerVisible}}" class="shared-jump-banner" catchtouchstart="noop" catchtouchend="noop" catchtap="noop">
-        <view class="shared-banner-title">收到实拍位置：{{sharedPoint.shortPoi}}</view>
-        <view class="shared-banner-coord mono">GCJ-02: {{sharedPoint.gcjLat}}°N, {{sharedPoint.gcjLon}}°E</view>
-        <view wx:if="{{sharedPoint.hasAntiTamper}}" class="shared-banner-verify {{sharedPoint.verified ? 'ok' : 'warn'}}">
-          {{sharedPoint.verified ? 'SHA-256 完整性校验通过' : '签名不匹配，坐标或时间可能已修改'}}
+        <!-- 倒计时读秒层 -->
+        <view wx:if="{{countdownRemaining > 0}}" class="countdown-overlay">
+          <text class="countdown-num">{{countdownRemaining}}</text>
         </view>
-        <view class="shared-banner-actions">
-          <view class="shared-btn-nav" bindtap="openSharedLocationInMap">打开高德地图导航</view>
-          <view class="shared-btn-close" bindtap="closeSharedBanner">关闭</view>
-        </view>
-      </view>
 
-      <!-- 独立实时水印预览组件（抽屉弹出时自动上移贴合抽屉上方） -->
-      <view
-        wx:if="{{!noWatermark}}"
-        class="wm-preview-anchor"
-        style="transform: translateY(-{{showWmModal ? wmOverlayLiftPx : 0}}px);"
-      >
-        <watermark-overlay
-          active="{{pageActive && !noWatermark}}"
-          styleTemplate="{{styleTemplate}}"
-          showBottomScrim="{{showBottomScrim}}"
-          customTitle="{{customTitle}}"
-          coordSys="{{coordSys}}"
-          useDms="{{useDms}}"
-          accentHex="{{accentHex}}"
-          fontScale="{{fontScale}}"
-          cardBgRgba="{{cardBgRgba}}"
-          gcjLat="{{gcjLat}}"
-          gcjLon="{{gcjLon}}"
-          wgsLat="{{wgsLat}}"
-          wgsLon="{{wgsLon}}"
-          hasRealFix="{{hasRealFix}}"
-          isManualCoord="{{isManualCoord}}"
-          accuracy="{{accuracy}}"
-          altitude="{{altitude}}"
-          azimuthText="{{azimuthText}}"
-          shortPoi="{{shortPoi}}"
-          fullAddr="{{fullAddr}}"
-          note="{{note}}"
-          showQr="{{showQr}}"
-          bottomRight="{{bottomRight}}"
-          antiTamperMode="{{antiTamperMode}}"
-          ntpSynced="{{ntpSynced}}"
-          ntpOffsetMs="{{ntpOffsetMs}}"
-          showTime="{{showTime}}"
-          showLoc="{{showLoc}}"
-          showCoords="{{showCoords}}"
-          showCoordTag="{{showCoordTag}}"
-          showAccuracy="{{showAccuracy}}"
-          showAddress="{{showAddress}}"
-          showNote="{{showNote}}"
-          showEnv="{{showEnv}}"
-          bind:tapwatermark="openWatermarkModal"
-          bind:tappoi="openPoiQuickModal"
-          bind:tapmap="openCurrentInWeChatMap"
-        />
+        <!-- 快门闪白动效 -->
+        <view wx:if="{{shutterFlashVisible}}" class="shutter-flash-mask"></view>
+
+        <!-- 好友分享位置横幅 -->
+        <view wx:if="{{sharedBannerVisible}}" class="shared-jump-banner" catchtouchstart="noop" catchtouchend="noop" catchtap="noop">
+          <view class="shared-banner-title">收到实拍位置：{{sharedPoint.shortPoi}}</view>
+          <view class="shared-banner-coord mono">GCJ-02: {{sharedPoint.gcjLat}}°N, {{sharedPoint.gcjLon}}°E</view>
+          <view wx:if="{{sharedPoint.hasAntiTamper}}" class="shared-banner-verify {{sharedPoint.verified ? 'ok' : 'warn'}}">
+            {{sharedPoint.verified ? 'SHA-256 完整性校验通过' : '签名不匹配，坐标或时间可能已修改'}}
+          </view>
+          <view class="shared-banner-actions">
+            <view class="shared-btn-nav" bindtap="openSharedLocationInMap">打开高德地图导航</view>
+            <view class="shared-btn-close" bindtap="closeSharedBanner">关闭</view>
+          </view>
+        </view>
+
+        <!-- 好友分享水印配置一键导入横幅 -->
+        <view wx:if="{{sharedPresetBannerVisible && sharedPreset}}" class="shared-jump-banner" catchtouchstart="noop" catchtouchend="noop" catchtap="noop">
+          <view class="shared-banner-title">收到同款水印样式：{{sharedPreset.name}}</view>
+          <view class="shared-banner-coord">模板「{{tplNames[sharedPreset.styleTemplate] || '默认'}}」 · {{sharedPreset.coordSys}}</view>
+          <view class="shared-banner-actions">
+            <view class="shared-btn-nav" bindtap="applySharedPreset">一键应用并收藏</view>
+            <view class="shared-btn-close" bindtap="closeSharedPresetBanner">忽略</view>
+          </view>
+        </view>
+
+        <!-- 独立实时水印预览组件（抽屉弹出时自动上移并防止小屏撞顶栏） -->
+        <view
+          wx:if="{{!noWatermark}}"
+          class="wm-preview-anchor"
+          style="transform: translateY(-{{showWmModal ? wmOverlayLiftPx : 0}}px);"
+        >
+          <watermark-overlay
+            active="{{pageActive && !noWatermark}}"
+            styleTemplate="{{styleTemplate}}"
+            cardTheme="{{cardTheme}}"
+            bgAlphaMode="{{bgAlphaMode}}"
+            showBottomScrim="{{showBottomScrim}}"
+            customTitle="{{customTitle}}"
+            coordSys="{{coordSys}}"
+            useDms="{{useDms}}"
+            accentHex="{{accentHex}}"
+            fontScale="{{fontScale}}"
+            cardBgRgba="{{cardBgRgba}}"
+            gcjLat="{{gcjLat}}"
+            gcjLon="{{gcjLon}}"
+            wgsLat="{{wgsLat}}"
+            wgsLon="{{wgsLon}}"
+            hasRealFix="{{hasRealFix}}"
+            isManualCoord="{{isManualCoord}}"
+            accuracy="{{accuracy}}"
+            altitude="{{altitude}}"
+            azimuthText="{{azimuthText}}"
+            shortPoi="{{shortPoi}}"
+            fullAddr="{{fullAddr}}"
+            note="{{note}}"
+            showQr="{{showQr}}"
+            bottomRight="{{bottomRight}}"
+            antiTamperMode="{{antiTamperMode}}"
+            ntpSynced="{{ntpSynced}}"
+            ntpOffsetMs="{{ntpOffsetMs}}"
+            showTime="{{showTime}}"
+            showLoc="{{showLoc}}"
+            showCoords="{{showCoords}}"
+            showCoordTag="{{showCoordTag}}"
+            showAccuracy="{{showAccuracy}}"
+            showAddress="{{showAddress}}"
+            showNote="{{showNote}}"
+            showEnv="{{showEnv}}"
+            bind:tapwatermark="openWatermarkModal"
+            bind:tappoi="openPoiQuickModal"
+            bind:tapmap="openCurrentInWeChatMap"
+          />
+        </view>
       </view>
     </view>
   </view>
 
-  <!-- 3. 清爽轻盈底部控制区：变焦胶囊 + 经典 3 槽主控栏（相册 | 快门 | 水印） -->
+  <!-- 3. 清爽轻盈底部控制区：变焦与画幅胶囊 + 经典 3 槽主控栏 -->
   <view class="bottom-dock">
-    <view class="zoom-bar">
-      <view
-        wx:for="{{zoomSteps}}"
-        wx:key="val"
-        class="zoom-chip {{zoomRatio === item.val ? 'active' : ''}}"
-        data-zoom="{{item.val}}"
-        bindtap="selectZoomRatio"
-      >{{item.label}}</view>
+    <view class="zoom-bar-row">
+      <view class="zoom-bar">
+        <view
+          wx:for="{{zoomSteps}}"
+          wx:key="val"
+          class="zoom-chip {{zoomRatio === item.val ? 'active' : ''}}"
+          data-zoom="{{item.val}}"
+          bindtap="selectZoomRatio"
+        >{{item.label}}</view>
+      </view>
+
+      <view class="aspect-pill {{aspectMode === '3:4' ? 'active' : ''}}" bindtap="toggleAspectMode">
+        {{aspectMode === '3:4' ? '3:4' : '全屏'}}
+      </view>
     </view>
 
     <view class="bottom-bar">
@@ -197,8 +220,11 @@
       </view>
 
       <view class="dock-side-btn" bindtap="openWatermarkModal">
-        <view class="dock-icon-ring {{showWmModal ? 'active' : (noWatermark ? 'muted-mode' : '')}}">
-          <view class="ico {{noWatermark ? 'ico-ban' : 'ico-watermark'}} {{showWmModal ? 'ico-blue' : ''}}"></view>
+        <view class="thumb-wrap">
+          <view class="dock-icon-ring {{showWmModal ? 'active' : (noWatermark ? 'muted-mode' : '')}}">
+            <view class="ico {{noWatermark ? 'ico-ban' : 'ico-watermark'}} {{showWmModal ? 'ico-blue' : ''}}"></view>
+          </view>
+          <view class="wm-mode-pill {{noWatermark ? 'off' : ''}}">{{noWatermark ? '关' : tplShortNames[styleTemplate]}}</view>
         </view>
         <text class="dock-label {{showWmModal ? 'accent' : ''}}">{{noWatermark ? '无水印' : '水印'}}</text>
       </view>
@@ -220,12 +246,12 @@
     custom-style="background: transparent; z-index: 999;"
     bind:beforeleave="onInterceptBackGesture"
   >
-    <!-- ==================== 弹窗 1：附近地点快选与坐标校准 ==================== -->
+    <!-- ==================== 弹窗 1：附近地点快选、自定义常用库与桩号递增 ==================== -->
     <view wx:if="{{showPoiModal}}" class="modal-mask" bindtap="closePoiQuickModal">
       <view class="dialog-card" catchtap="noop">
         <view class="dialog-handle"></view>
         <view class="dialog-header-row">
-          <view class="dialog-title">附近地点与位置校准</view>
+          <view class="dialog-title">地点库与位置校准</view>
           <view class="dialog-close-btn" bindtap="closePoiQuickModal">
             <view class="ico-sm ico-close"></view>
           </view>
@@ -257,12 +283,32 @@
           </view>
         </view>
 
+        <block wx:if="{{!antiTamperMode && customPois.length > 0}}">
+          <view class="setting-section-label">我收藏的常用点位（点选应用）</view>
+          <view class="chip-wrap">
+            <view
+              wx:for="{{customPois}}"
+              wx:key="*this"
+              class="quick-chip custom-poi {{shortPoi === item ? 'active' : ''}}"
+              data-poi="{{item}}"
+              bindtap="selectCustomPoiTag"
+            >
+              <text>{{item}}</text>
+              <text class="chip-del-x" data-poi="{{item}}" catchtap="deleteCustomPoiTag">✕</text>
+            </view>
+          </view>
+        </block>
+
         <view class="input-group" style="margin-top: 20rpx;">
           <view class="label-with-action">
             <text class="input-label">地点简称 {{antiTamperMode ? '(防伪锁定，仅可点选周边)' : ''}}</text>
-            <view wx:if="{{!antiTamperMode}}" class="btn-pick-name-only" bindtap="choosePoiNameOnlyOnMap">地图选名</view>
+            <view wx:if="{{!antiTamperMode}}" class="label-actions-right">
+              <view class="btn-pick-name-only" bindtap="incrementCurrentStationPoi">桩号 +1</view>
+              <view class="btn-pick-name-only" bindtap="saveCurrentPoiToLibrary">+ 收藏点位</view>
+              <view class="btn-pick-name-only" bindtap="choosePoiNameOnlyOnMap">地图选名</view>
+            </view>
           </view>
-          <input class="text-input {{antiTamperMode ? 'locked' : ''}}" value="{{shortPoi}}" disabled="{{antiTamperMode}}" bindinput="onInputPoi" placeholder="输入地点简称" />
+          <input class="text-input {{antiTamperMode ? 'locked' : ''}}" value="{{shortPoi}}" disabled="{{antiTamperMode}}" bindinput="onInputPoi" placeholder="输入地点或工程桩号（如：A区 #01）" />
         </view>
 
         <view class="input-group">
@@ -281,7 +327,7 @@
       </view>
     </view>
 
-    <!-- ==================== 弹窗 2：相机与工具设置 ==================== -->
+    <!-- ==================== 弹窗 2：相机与拍摄设置 ==================== -->
     <view wx:if="{{showSettings}}" class="modal-mask" bindtap="closeSettingsModal">
       <view class="dialog-card" catchtap="noop">
         <view class="dialog-handle"></view>
@@ -299,7 +345,7 @@
             </view>
             <view class="tool-entry-text">
               <text class="tool-entry-title">系统相册批量加水印</text>
-              <text class="tool-entry-sub">一次选 20 张 · 自动读取 EXIF 原拍时间与地点</text>
+              <text class="tool-entry-sub">一次选 20 张 · EXIF 原拍还原 · 导出前可预览</text>
             </view>
           </view>
           <view class="ico-sm ico-chevron"></view>
@@ -340,11 +386,11 @@
       </view>
     </view>
 
-    <!-- ==================== 弹窗 3：全新 2-Step 水印选择与编辑半屏抽屉 ==================== -->
+    <!-- ==================== 弹窗 3：v2.5 2-Step 水印选择与编辑半屏抽屉 ==================== -->
     <view wx:if="{{showWmModal}}" class="modal-mask bottom-sheet-mask" bindtap="closeWatermarkModal">
       <view id="wmBottomSheet" class="wm-sheet" catchtap="noop">
 
-        <!-- 视图 1：可视化水印选择器（参考图 1） -->
+        <!-- 视图 1：可视化水印选择器 -->
         <block wx:if="{{wmStep === 'picker'}}">
           <view class="wm-picker-header">
             <view class="wm-none-btn {{noWatermark ? 'active' : ''}}" bindtap="toggleNoWatermark">
@@ -382,12 +428,11 @@
               <view class="wm-filter-pill {{wmCategory === 'gis' ? 'active' : ''}}" data-cat="gis" bindtap="selectWmCategory">测绘定位</view>
             </block>
             <block wx:else>
-              <view class="wm-filter-pill active-soft" bindtap="promptSaveCurrentPreset">+ 将当前存为常用</view>
-              <view class="wm-filter-pill">已收藏 {{customPresets.length}} 个</view>
+              <view class="wm-filter-pill active-soft" bindtap="promptSaveCurrentPreset">+ 存当前为常用</view>
+              <view class="wm-filter-pill" bindtap="promptImportPresetCode">导入配置口令</view>
             </block>
           </scroll-view>
 
-          <!-- 搜索输入框（点击搜水印展开） -->
           <view wx:if="{{wmSearchOpen}}" class="wm-search-bar">
             <view class="ico-xs ico-search"></view>
             <input
@@ -400,9 +445,8 @@
             <view wx:if="{{wmSearchQuery}}" class="wm-search-clear" bindtap="clearWmSearch">清空</view>
           </view>
 
-          <!-- 双列视觉缩略卡片网格 -->
+          <!-- 双列视觉缩略卡片网格（同步当前质感主题与关键字段开关） -->
           <scroll-view scroll-y="true" class="wm-picker-scroll">
-            <!-- 全部水印模板 -->
             <view wx:if="{{wmPickerTab === 'all'}}" class="wm-card-grid">
               <view
                 wx:for="{{filteredTplCards}}"
@@ -417,36 +461,36 @@
                   <!-- 缩略图 0：大字时间 -->
                   <view wx:if="{{item.id === 0}}" class="mini-wm mini-0">
                     <view class="mini-0-top">
-                      <text class="mini-0-hm">{{liveTimeHm}}</text>
+                      <text wx:if="{{showTime}}" class="mini-0-hm">{{liveTimeHm}}</text>
                       <view class="mini-0-bar" style="background-color: {{accentHex}};"></view>
                       <view class="mini-0-meta">
-                        <text class="mini-0-date">{{liveDateStr}}</text>
-                        <text class="mini-0-poi">{{shortPoi}}</text>
+                        <text wx:if="{{showTime}}" class="mini-0-date">{{liveDateStr}}</text>
+                        <text wx:if="{{showLoc}}" class="mini-0-poi">{{shortPoi}}</text>
                       </view>
                     </view>
-                    <view class="mini-0-coord" style="border-color: {{accentHex}}; color: {{accentHex}};">{{liveCoordShort}}</view>
+                    <view wx:if="{{showCoords}}" class="mini-0-coord {{cardTheme}}" style="border-color: {{cardTheme === 'clean' ? 'transparent' : accentHex}}; color: {{cardTheme === 'light' ? '#0284c7' : (cardTheme === 'clean' ? '#ffffff' : accentHex)}};">{{liveCoordShort}}</view>
                   </view>
 
                   <!-- 缩略图 1：工程巡检卡片 -->
-                  <view wx:elif="{{item.id === 1}}" class="mini-wm mini-1" style="border-color: {{accentHex}};">
+                  <view wx:elif="{{item.id === 1}}" class="mini-wm mini-1 {{cardTheme}}" style="border-color: {{cardTheme === 'clean' ? 'transparent' : accentHex}};">
                     <view class="mini-1-hd">
                       <view class="mini-1-dot" style="background-color: {{accentHex}};"></view>
                       <text class="mini-1-title">{{customTitle}}</text>
                     </view>
-                    <view class="mini-1-line" style="color: {{accentHex}};">经纬：{{liveCoordShort}}</view>
-                    <view class="mini-1-line">点位：{{shortPoi}}</view>
-                    <view class="mini-1-line muted">时间：{{liveDateStr}} {{liveTimeHm}}</view>
+                    <view wx:if="{{showCoords}}" class="mini-1-line" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">经纬：{{liveCoordShort}}</view>
+                    <view wx:if="{{showLoc}}" class="mini-1-line">点位：{{shortPoi}}</view>
+                    <view wx:if="{{showTime}}" class="mini-1-line muted">时间：{{liveDateStr}} {{liveTimeHm}}</view>
                   </view>
 
                   <!-- 缩略图 2：经纬网格测绘 -->
-                  <view wx:elif="{{item.id === 2}}" class="mini-wm mini-2" style="border-color: {{accentHex}};">
-                    <view class="mini-2-hd" style="color: {{accentHex}};">{{liveCoordShort}}</view>
+                  <view wx:elif="{{item.id === 2}}" class="mini-wm mini-2 {{cardTheme}}" style="border-color: {{cardTheme === 'clean' ? 'transparent' : accentHex}};">
+                    <view class="mini-2-hd" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">{{showCoords ? liveCoordShort : customTitle}}</view>
                     <view class="mini-2-cells">
-                      <view class="mini-2-cell">
+                      <view wx:if="{{showLoc}}" class="mini-2-cell">
                         <text class="mini-2-lbl">测绘点位</text>
                         <text class="mini-2-val">{{shortPoi}}</text>
                       </view>
-                      <view class="mini-2-cell border-l">
+                      <view wx:if="{{showTime}}" class="mini-2-cell border-l">
                         <text class="mini-2-lbl">时间</text>
                         <text class="mini-2-val">{{liveTimeHm}}</text>
                       </view>
@@ -455,21 +499,21 @@
 
                   <!-- 缩略图 3：极简胶片底栏 -->
                   <view wx:elif="{{item.id === 3}}" class="mini-wm mini-3">
-                    <view class="mini-3-bar" style="border-top-color: {{accentHex}};">
+                    <view class="mini-3-bar {{cardTheme}}" style="border-top-color: {{cardTheme === 'clean' ? 'transparent' : accentHex}};">
                       <view class="mini-3-top">
-                        <text class="mini-3-poi">{{shortPoi}}</text>
-                        <text class="mini-3-ts">{{liveTimeHm}}</text>
+                        <text wx:if="{{showLoc}}" class="mini-3-poi">{{shortPoi}}</text>
+                        <text wx:if="{{showTime}}" class="mini-3-ts">{{liveTimeHm}}</text>
                       </view>
-                      <text class="mini-3-coord" style="color: {{accentHex}};">{{liveCoordShort}}</text>
+                      <text wx:if="{{showCoords}}" class="mini-3-coord" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">{{liveCoordShort}}</text>
                     </view>
                   </view>
 
                   <!-- 缩略图 4：外业标准台账 -->
-                  <view wx:else class="mini-wm mini-4" style="border-color: {{accentHex}};">
+                  <view wx:else class="mini-wm mini-4 {{cardTheme}}" style="border-color: {{cardTheme === 'clean' ? 'transparent' : accentHex}};">
                     <view class="mini-4-hd">{{customTitle}}</view>
-                    <view class="mini-4-row"><text class="mini-4-k" style="color: {{accentHex}};">坐标</text><text class="mini-4-v">{{liveCoordShort}}</text></view>
-                    <view class="mini-4-row"><text class="mini-4-k" style="color: {{accentHex}};">点位</text><text class="mini-4-v">{{shortPoi}}</text></view>
-                    <view class="mini-4-row"><text class="mini-4-k" style="color: {{accentHex}};">时间</text><text class="mini-4-v">{{liveDateStr}} {{liveTimeHm}}</text></view>
+                    <view wx:if="{{showCoords}}" class="mini-4-row"><text class="mini-4-k" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">坐标</text><text class="mini-4-v">{{liveCoordShort}}</text></view>
+                    <view wx:if="{{showLoc}}" class="mini-4-row"><text class="mini-4-k" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">点位</text><text class="mini-4-v">{{shortPoi}}</text></view>
+                    <view wx:if="{{showTime}}" class="mini-4-row"><text class="mini-4-k" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">时间</text><text class="mini-4-v">{{liveDateStr}} {{liveTimeHm}}</text></view>
                   </view>
 
                   <!-- 选中高亮态悬浮“编辑”胶囊按钮 -->
@@ -488,8 +532,11 @@
             <view wx:else>
               <view wx:if="{{filteredPresets.length === 0}}" class="preset-empty-box">
                 <view class="preset-empty-title">暂无收藏的常用水印</view>
-                <view class="preset-empty-desc">可以将常用模板、配色与默认备注保存下来，外业一键切换。</view>
-                <button class="preset-save-cta" bindtap="promptSaveCurrentPreset">+ 保存当前水印为常用</button>
+                <view class="preset-empty-desc">可将常用模板、质感配色与备注收藏于此，也支持直接导入同事分享的配置口令。</view>
+                <view class="preset-empty-btns">
+                  <button class="preset-save-cta" bindtap="promptSaveCurrentPreset">+ 保存当前样式</button>
+                  <button class="preset-import-cta" bindtap="promptImportPresetCode">导入配置口令</button>
+                </view>
               </view>
 
               <view wx:else class="wm-card-grid">
@@ -502,7 +549,7 @@
                 >
                   <view class="tpl-thumb-stage">
                     <view class="tpl-corner-del" data-id="{{item.id}}" catchtap="deleteCustomPreset">删除</view>
-                    <view class="mini-wm mini-1" style="border-color: {{item.accentHex || '#38bdf8'}};">
+                    <view class="mini-wm mini-1 {{item.cardTheme || 'dark'}}" style="border-color: {{item.accentHex || '#38bdf8'}};">
                       <view class="mini-1-hd">
                         <view class="mini-1-dot" style="background-color: {{item.accentHex || '#38bdf8'}};"></view>
                         <text class="mini-1-title">{{item.customTitle || tplNames[item.styleTemplate]}}</text>
@@ -535,7 +582,7 @@
           </scroll-view>
         </block>
 
-        <!-- 视图 2：开关 + 实时值 + 箭头清单编辑器（参考图 2） -->
+        <!-- 视图 2：开关 + 实时值 + 行内快捷地点条 -->
         <block wx:elif="{{wmStep === 'editor'}}">
           <view class="wm-editor-header">
             <view class="wm-editor-title-wrap">
@@ -566,16 +613,28 @@
               <view class="ico-sm ico-chevron"></view>
             </view>
 
-            <!-- 2. 地点简称 -->
-            <view class="wm-edit-row" data-field="poi" bindtap="openWmFieldEditor">
-              <view class="wm-row-switch-wrap" catchtap="noop">
-                <switch checked="{{showLoc}}" color="#07c160" data-field="showLoc" bindchange="onSwitchWatermarkField" />
+            <!-- 2. 地点简称 + 行内一键桩号 +1 / 周边地点快切 -->
+            <view class="wm-edit-group">
+              <view class="wm-edit-row no-border" data-field="poi" bindtap="openWmFieldEditor">
+                <view class="wm-row-switch-wrap" catchtap="noop">
+                  <switch checked="{{showLoc}}" color="#07c160" data-field="showLoc" bindchange="onSwitchWatermarkField" />
+                </view>
+                <view class="wm-row-body {{!showLoc ? 'muted' : ''}}">
+                  <text class="wm-row-lbl">地点简称：</text>
+                  <text class="wm-row-val">{{shortPoi}}</text>
+                </view>
+                <view wx:if="{{!antiTamperMode && showLoc}}" class="wm-inline-plus1" catchtap="incrementCurrentStationPoi">+1</view>
+                <view class="ico-sm ico-chevron"></view>
               </view>
-              <view class="wm-row-body {{!showLoc ? 'muted' : ''}}">
-                <text class="wm-row-lbl">地点简称：</text>
-                <text class="wm-row-val">{{shortPoi}}</text>
-              </view>
-              <view class="ico-sm ico-chevron"></view>
+              <scroll-view wx:if="{{showLoc && quickInlinePois.length > 0}}" scroll-x="true" enable-flex="true" class="wm-inline-poi-strip">
+                <view
+                  wx:for="{{quickInlinePois}}"
+                  wx:key="*this"
+                  class="wm-inline-poi-pill {{shortPoi === item ? 'active' : ''}}"
+                  data-poi="{{item}}"
+                  bindtap="selectQuickPoi"
+                >{{item}}</view>
+              </scroll-view>
             </view>
 
             <!-- 3. 经纬度 -->
@@ -633,26 +692,28 @@
               </view>
               <view class="wm-row-body {{!showQr ? 'muted' : ''}}">
                 <text class="wm-row-lbl">高德定位码：</text>
-                <text class="wm-row-val">{{showQr ? '已开启 · 扫码跳高德' : '已关闭'}}</text>
+                <text class="wm-row-val">{{showQr ? '已开启 · 扫码导航' : '已关闭'}}</text>
               </view>
               <view class="ico-sm ico-chevron"></view>
             </view>
 
-            <!-- 8. 卡片标题与外观样式 -->
+            <!-- 8. 外观主题、标题与配色 -->
             <view class="wm-edit-row" data-field="style" bindtap="openWmFieldEditor">
               <view class="wm-row-swatch-wrap">
                 <view class="wm-row-swatch" style="background-color: {{accentHex}};"></view>
               </view>
               <view class="wm-row-body">
-                <text class="wm-row-lbl">样式与标题：</text>
-                <text class="wm-row-val">{{customTitle}} · {{accentName}} · {{fontScaleLabel}}</text>
+                <text class="wm-row-lbl">质感与标题：</text>
+                <text class="wm-row-val">{{themeLabel}} · {{customTitle}} · {{fontScaleLabel}}</text>
               </view>
               <view class="ico-sm ico-chevron"></view>
             </view>
           </scroll-view>
 
           <view class="wm-editor-footer">
-            <view class="wm-btn-secondary" bindtap="promptSaveCurrentPreset">存为常用</view>
+            <view class="wm-btn-secondary" bindtap="openPresetShareActions">口令</view>
+            <view class="wm-btn-secondary" bindtap="promptSaveCurrentPreset">存常用</view>
+            <button class="wm-btn-secondary share-btn-reset" open-type="share" data-sharetype="preset">分享同款</button>
             <view class="wm-btn-primary" bindtap="applyWatermarkCustomization">完成</view>
           </view>
         </block>
@@ -685,7 +746,7 @@
               <button class="btn-sub-full" bindtap="syncTrustedNetworkTime">重新校准云端权威授时</button>
             </block>
 
-            <!-- 地点简称编辑 -->
+            <!-- 地点简称 + 常用点位收藏库 + 桩号递增 -->
             <block wx:elif="{{wmEditField === 'poi'}}">
               <view class="switch-row">
                 <text class="switch-main">显示地点简称</text>
@@ -694,9 +755,13 @@
               <view class="input-group" style="margin-top: 16rpx;">
                 <view class="label-with-action">
                   <text class="input-label">地点简称 {{antiTamperMode ? '(防伪锁定，仅可点选周边)' : ''}}</text>
-                  <view wx:if="{{!antiTamperMode}}" class="btn-pick-name-only" bindtap="choosePoiNameOnlyOnMap">地图选名</view>
+                  <view wx:if="{{!antiTamperMode}}" class="label-actions-right">
+                    <view class="btn-pick-name-only" bindtap="incrementCurrentStationPoi">桩号 +1</view>
+                    <view class="btn-pick-name-only" bindtap="saveCurrentPoiToLibrary">+ 收藏</view>
+                    <view class="btn-pick-name-only" bindtap="choosePoiNameOnlyOnMap">地图选名</view>
+                  </view>
                 </view>
-                <input class="text-input {{antiTamperMode ? 'locked' : ''}}" value="{{shortPoi}}" disabled="{{antiTamperMode}}" bindinput="onInputPoi" placeholder="输入地点简称" />
+                <input class="text-input {{antiTamperMode ? 'locked' : ''}}" value="{{shortPoi}}" disabled="{{antiTamperMode}}" bindinput="onInputPoi" placeholder="输入地点或编号（如：A区巡检 #01）" />
               </view>
               <view class="setting-section-label">周边推荐地点</view>
               <view class="chip-wrap">
@@ -708,6 +773,21 @@
                   bindtap="selectQuickPoi"
                 >{{item}}</view>
               </view>
+              <block wx:if="{{!antiTamperMode && customPois.length > 0}}">
+                <view class="setting-section-label">我的收藏点位</view>
+                <view class="chip-wrap">
+                  <view
+                    wx:for="{{customPois}}"
+                    wx:key="*this"
+                    class="quick-chip custom-poi {{shortPoi === item ? 'active' : ''}}"
+                    data-poi="{{item}}"
+                    bindtap="selectCustomPoiTag"
+                  >
+                    <text>{{item}}</text>
+                    <text class="chip-del-x" data-poi="{{item}}" catchtap="deleteCustomPoiTag">✕</text>
+                  </view>
+                </view>
+              </block>
             </block>
 
             <!-- 经纬度与坐标系设置 -->
@@ -792,7 +872,7 @@
               <view class="switch-row">
                 <view class="switch-label-col">
                   <text class="switch-main">显示高德定位二维码</text>
-                  <text class="switch-sub">右下角附带离线二维码，微信扫码直达高德导航</text>
+                  <text class="switch-sub">右下角附带轻量二维码，微信扫码直达高德导航</text>
                 </view>
                 <switch checked="{{showQr}}" data-field="showQr" bindchange="onSwitchWatermarkField" color="#07c160" />
               </view>
@@ -802,9 +882,16 @@
               </view>
             </block>
 
-            <!-- 卡片标题与外观样式 -->
+            <!-- 质感主题、标题与外观样式 -->
             <block wx:else>
-              <view class="input-group">
+              <view class="setting-section-label">水印卡片质感主题</view>
+              <view class="mode-switch-row">
+                <view class="mode-option {{cardTheme === 'dark' ? 'selected' : ''}}" data-theme="dark" bindtap="selectCardTheme">经典深色</view>
+                <view class="mode-option {{cardTheme === 'light' ? 'selected' : ''}}" data-theme="light" bindtap="selectCardTheme">清透浅白</view>
+                <view class="mode-option {{cardTheme === 'clean' ? 'selected' : ''}}" data-theme="clean" bindtap="selectCardTheme">无框净字</view>
+              </view>
+
+              <view class="input-group" style="margin-top: 12rpx;">
                 <text class="input-label">卡片标题</text>
                 <input class="text-input" value="{{customTitle}}" bindinput="onInputTitle" placeholder="现场点位核验" />
                 <view class="chip-wrap">
@@ -839,12 +926,14 @@
                 <view class="mode-option {{fontScale === 1.14 ? 'selected' : ''}}" data-scale="1.14" bindtap="selectFontScale">大字号</view>
               </view>
 
-              <view class="setting-section-label">卡片底色透明度</view>
-              <view class="mode-switch-row">
-                <view class="mode-option {{bgAlphaMode === 0 ? 'selected' : ''}}" data-alpha="0" bindtap="selectBgAlpha">通透</view>
-                <view class="mode-option {{bgAlphaMode === 1 ? 'selected' : ''}}" data-alpha="1" bindtap="selectBgAlpha">标准</view>
-                <view class="mode-option {{bgAlphaMode === 2 ? 'selected' : ''}}" data-alpha="2" bindtap="selectBgAlpha">深邃</view>
-              </view>
+              <block wx:if="{{cardTheme !== 'clean'}}">
+                <view class="setting-section-label">卡片底色透明度</view>
+                <view class="mode-switch-row">
+                  <view class="mode-option {{bgAlphaMode === 0 ? 'selected' : ''}}" data-alpha="0" bindtap="selectBgAlpha">通透</view>
+                  <view class="mode-option {{bgAlphaMode === 1 ? 'selected' : ''}}" data-alpha="1" bindtap="selectBgAlpha">标准</view>
+                  <view class="mode-option {{bgAlphaMode === 2 ? 'selected' : ''}}" data-alpha="2" bindtap="selectBgAlpha">深邃</view>
+                </view>
+              </block>
 
               <view wx:if="{{styleTemplate !== 0 && styleTemplate !== 3}}" class="switch-row">
                 <text class="switch-main">卡片靠右下角对齐</text>

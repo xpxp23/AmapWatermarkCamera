@@ -377,6 +377,12 @@
   background-color: #f59e0b;
 }
 
+.footer-btn.preview-btn {
+  flex: 0.55;
+  background-color: #f3f4f6;
+  color: #111827;
+}
+
 .footer-btn.danger {
   background-color: #ef4444;
 }
