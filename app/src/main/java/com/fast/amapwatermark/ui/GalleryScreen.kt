@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -23,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -31,12 +34,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,10 +55,11 @@ import com.fast.amapwatermark.util.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.math.hypot
 
 /**
- * Two-Layer iOS-Style Gallery Screen (v9.0.0):
- * - Layer 1: High-density 4-column date-grouped grid browser (Watermark Album / System Album) with multi-select.
+ * Two-Layer iOS-Style Gallery Screen (v2.5.1):
+ * - Layer 1: High-density 4-column date-grouped grid browser (Watermark Album / System Album / Footprint Plot) with multi-select.
  * - Layer 2: Immersive full-screen HorizontalPager with pinch-to-zoom, minimal 4-button floating bar, and Detail ModalBottomSheet.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -61,13 +70,13 @@ fun GalleryAndSystemPhotosScreen(
     onLaunchSystemBatchPicker: () -> Unit,
     onBatchWatermarkUris: (List<Uri>) -> Unit,
     onEditWatermark: (PhotoEntry) -> Unit,
-    onVerifyPhoto: (QrCodeGenerator.VerifiedLocationPayload) -> Unit,
     onRequestDeletePhotos: (List<PhotoEntry>) -> Unit,
-    onExportCsvLedger: (List<PhotoEntry>) -> Unit
+    onExportCsvLedger: (List<PhotoEntry>) -> Unit,
+    onExportCollageReport: (List<PhotoEntry>) -> Unit
 ) {
     val context = LocalContext.current
 
-    var galleryTab by remember { mutableStateOf(0) } // 0: 水印相册, 1: 系统相册
+    var galleryTab by remember { mutableStateOf(0) } // 0: 水印相册, 1: 系统相册, 2: 点位足迹
     var systemPhotos by remember { mutableStateOf<List<SystemCameraPhoto>>(emptyList()) }
     var isScanningSys by remember { mutableStateOf(false) }
 
@@ -129,7 +138,6 @@ fun GalleryAndSystemPhotosScreen(
             initialPage = safeInitial,
             onBack = { detailAppIndex = null },
             onEditWatermark = onEditWatermark,
-            onVerifyPhoto = onVerifyPhoto,
             onDeletePhoto = { target -> onRequestDeletePhotos(listOf(target)) }
         )
         return
@@ -180,262 +188,292 @@ fun GalleryAndSystemPhotosScreen(
                         onBackToCamera()
                     }
                 },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
             ) {
                 Text(
                     text = if (isMultiSelectMode) "取消" else "← 相机",
                     color = Color.White,
-                    fontSize = 13.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             }
 
-            // Dual Tab Switcher
+            // 3-Tab Switcher
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(18.dp))
                     .background(Color(0xFF1E293B))
                     .padding(2.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (galleryTab == 0) Color(0xFF0284C7) else Color.Transparent)
-                        .clickable { galleryTab = 0 }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text("水印相册(${appPhotos.size})", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (galleryTab == 1) Color(0xFF0284C7) else Color.Transparent)
-                        .clickable { galleryTab = 1 }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text("系统相册", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                listOf(
+                    "水印(${appPhotos.size})",
+                    "系统",
+                    "点位足迹"
+                ).forEachIndexed { tabIdx, label ->
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (galleryTab == tabIdx) Color(0xFF0284C7) else Color.Transparent)
+                            .clickable { galleryTab = tabIdx }
+                            .padding(horizontal = 9.dp, vertical = 6.dp)
+                    ) {
+                        Text(label, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
             // Right actions: Multi-select & Batch Watermark
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(
-                    onClick = {
-                        isMultiSelectMode = !isMultiSelectMode
-                        if (!isMultiSelectMode) {
-                            selectedAppIds = emptySet()
-                            selectedSysIds = emptySet()
-                        }
-                    },
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = if (isMultiSelectMode) "完成" else "多选",
-                        color = Color(0xFF38BDF8),
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                if (galleryTab != 2) {
+                    TextButton(
+                        onClick = {
+                            isMultiSelectMode = !isMultiSelectMode
+                            if (!isMultiSelectMode) {
+                                selectedAppIds = emptySet()
+                                selectedSysIds = emptySet()
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = if (isMultiSelectMode) "完成" else "多选",
+                            color = Color(0xFF38BDF8),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
                 if (!isMultiSelectMode) {
                     TextButton(
                         onClick = onLaunchSystemBatchPicker,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
                     ) {
-                        Text("批量", color = Color(0xFF34D399), fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        Text("批量", color = Color(0xFF34D399), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
 
-        // Grid Content
+        // Grid / Footprint Content
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (galleryTab == 0) {
-                if (appPhotos.isEmpty()) {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text("暂无水印实拍照片", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            "返回相机拍摄，或点击右上角「批量」从系统相册选取多张照片批量加装高德经纬水印。",
-                            color = Color(0xFF94A3B8),
-                            fontSize = 13.sp,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(20.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(onClick = onBackToCamera) { Text("返回拍摄") }
-                            OutlinedButton(onClick = onLaunchSystemBatchPicker) { Text("批量加水印") }
-                        }
-                    }
-                } else {
-                    val groupedApp = remember(appPhotos) {
-                        appPhotos.groupBy { entry ->
-                            entry.config.timestamp.substringBefore(" ").ifBlank {
-                                entry.config.dateWeek.substringBefore(" ").ifBlank { "最近拍摄" }
+            when (galleryTab) {
+                0 -> {
+                    if (appPhotos.isEmpty()) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text("暂无水印实拍照片", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                "返回相机拍摄，或点击右上角「批量」从系统相册选取多张照片批量加装高德经纬水印。",
+                                color = Color(0xFF94A3B8),
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(20.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Button(onClick = onBackToCamera) { Text("返回拍摄") }
+                                OutlinedButton(onClick = onLaunchSystemBatchPicker) { Text("批量加水印") }
                             }
                         }
-                    }
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(4),
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 3.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        groupedApp.forEach { (dateKey, dayList) ->
-                            item(key = "hdr_app_$dateKey", span = { GridItemSpan(4) }) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "$dateKey (${dayList.size})",
-                                        color = Color(0xFFE2E8F0),
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    if (!isMultiSelectMode && dateKey == groupedApp.keys.first()) {
-                                        Row(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(Color(0xFF1E293B))
-                                                .clickable { onExportCsvLedger(appPhotos) }
-                                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            ExportCsvVectorIcon(modifier = Modifier.size(14.dp))
-                                            Text("导出台账CSV", color = Color(0xFF38BDF8), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    } else {
+                        val groupedApp = remember(appPhotos) {
+                            appPhotos.groupBy { entry ->
+                                entry.config.timestamp.substringBefore(" ").ifBlank {
+                                    entry.config.dateWeek.substringBefore(" ").ifBlank { "最近拍摄" }
+                                }
+                            }
+                        }
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(4),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 3.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            groupedApp.forEach { (dateKey, dayList) ->
+                                item(key = "hdr_app_$dateKey", span = { GridItemSpan(4) }) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "$dateKey (${dayList.size})",
+                                            color = Color(0xFFE2E8F0),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        if (!isMultiSelectMode && dateKey == groupedApp.keys.first()) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(Color(0xFF1E293B))
+                                                        .clickable { onExportCollageReport(appPhotos) }
+                                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text("汇报长图", color = Color(0xFF34D399), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                                }
+                                                Row(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(Color(0xFF1E293B))
+                                                        .clickable { onExportCsvLedger(appPhotos) }
+                                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    ExportCsvVectorIcon(modifier = Modifier.size(14.dp))
+                                                    Text("台账CSV", color = Color(0xFF38BDF8), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                                }
+                                            }
                                         }
                                     }
                                 }
-                            }
-                            items(dayList, key = { it.id }) { item ->
-                                val isSelected = selectedAppIds.contains(item.id)
-                                AppPhotoGridCell(
-                                    item = item,
-                                    isMultiSelectMode = isMultiSelectMode,
-                                    isSelected = isSelected,
-                                    onClick = {
-                                        if (isMultiSelectMode) {
-                                            selectedAppIds = if (isSelected) selectedAppIds - item.id else selectedAppIds + item.id
-                                        } else {
-                                            val globalIdx = appPhotos.indexOfFirst { it.id == item.id }
-                                            if (globalIdx >= 0) detailAppIndex = globalIdx
+                                items(dayList, key = { it.id }) { item ->
+                                    val isSelected = selectedAppIds.contains(item.id)
+                                    AppPhotoGridCell(
+                                        item = item,
+                                        isMultiSelectMode = isMultiSelectMode,
+                                        isSelected = isSelected,
+                                        onClick = {
+                                            if (isMultiSelectMode) {
+                                                selectedAppIds = if (isSelected) selectedAppIds - item.id else selectedAppIds + item.id
+                                            } else {
+                                                val globalIdx = appPhotos.indexOfFirst { it.id == item.id }
+                                                if (globalIdx >= 0) detailAppIndex = globalIdx
+                                            }
+                                        },
+                                        onLongClick = {
+                                            isMultiSelectMode = true
+                                            selectedAppIds = selectedAppIds + item.id
                                         }
-                                    },
-                                    onLongClick = {
-                                        isMultiSelectMode = true
-                                        selectedAppIds = selectedAppIds + item.id
-                                    }
-                                )
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            } else {
-                if (isScanningSys) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            CircularProgressIndicator(color = Color(0xFF38BDF8))
-                            Text("正在加载系统相册...", color = Color(0xFFCBD5E1), fontSize = 13.sp)
-                        }
-                    }
-                } else if (systemPhotos.isEmpty()) {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text("未读取到系统相册照片", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Button(onClick = onLaunchSystemBatchPicker) {
-                            Text("调用系统相册多选加水印")
-                        }
-                    }
-                } else {
-                    val groupedSys = remember(systemPhotos) {
-                        systemPhotos.groupBy { it.dateGroupKey.ifBlank { "系统照片" } }
-                    }
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(4),
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 3.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        groupedSys.forEach { (dateKey, dayList) ->
-                            item(key = "hdr_sys_$dateKey", span = { GridItemSpan(4) }) {
-                                Text(
-                                    text = "$dateKey (${dayList.size})",
-                                    color = Color(0xFFE2E8F0),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
-                                )
+
+                1 -> {
+                    if (isScanningSys) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                CircularProgressIndicator(color = Color(0xFF38BDF8))
+                                Text("正在加载系统相册...", color = Color(0xFFCBD5E1), fontSize = 13.sp)
                             }
-                            items(dayList, key = { it.mediaId }) { item ->
-                                val isSelected = selectedSysIds.contains(item.mediaId)
-                                SystemPhotoGridCell(
-                                    item = item,
-                                    isMultiSelectMode = isMultiSelectMode,
-                                    isSelected = isSelected,
-                                    onClick = {
-                                        if (isMultiSelectMode) {
-                                            selectedSysIds = if (isSelected) selectedSysIds - item.mediaId else selectedSysIds + item.mediaId
-                                        } else {
-                                            val globalIdx = systemPhotos.indexOfFirst { it.mediaId == item.mediaId }
-                                            if (globalIdx >= 0) detailSysIndex = globalIdx
+                        }
+                    } else if (systemPhotos.isEmpty()) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text("未读取到系统相册照片", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Button(onClick = onLaunchSystemBatchPicker) {
+                                Text("调用系统相册多选加水印")
+                            }
+                        }
+                    } else {
+                        val groupedSys = remember(systemPhotos) {
+                            systemPhotos.groupBy { it.dateGroupKey.ifBlank { "系统照片" } }
+                        }
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(4),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 3.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            groupedSys.forEach { (dateKey, dayList) ->
+                                item(key = "hdr_sys_$dateKey", span = { GridItemSpan(4) }) {
+                                    Text(
+                                        text = "$dateKey (${dayList.size})",
+                                        color = Color(0xFFE2E8F0),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                                    )
+                                }
+                                items(dayList, key = { it.mediaId }) { item ->
+                                    val isSelected = selectedSysIds.contains(item.mediaId)
+                                    SystemPhotoGridCell(
+                                        item = item,
+                                        isMultiSelectMode = isMultiSelectMode,
+                                        isSelected = isSelected,
+                                        onClick = {
+                                            if (isMultiSelectMode) {
+                                                selectedSysIds = if (isSelected) selectedSysIds - item.mediaId else selectedSysIds + item.mediaId
+                                            } else {
+                                                val globalIdx = systemPhotos.indexOfFirst { it.mediaId == item.mediaId }
+                                                if (globalIdx >= 0) detailSysIndex = globalIdx
+                                            }
+                                        },
+                                        onLongClick = {
+                                            isMultiSelectMode = true
+                                            selectedSysIds = selectedSysIds + item.mediaId
                                         }
-                                    },
-                                    onLongClick = {
-                                        isMultiSelectMode = true
-                                        selectedSysIds = selectedSysIds + item.mediaId
-                                    }
-                                )
+                                    )
+                                }
                             }
                         }
                     }
+                }
+
+                else -> {
+                    GalleryFootprintCanvasTab(
+                        appPhotos = appPhotos,
+                        onOpenPhoto = { target ->
+                            val idx = appPhotos.indexOfFirst { it.id == target.id }
+                            if (idx >= 0) detailAppIndex = idx
+                        }
+                    )
                 }
             }
         }
 
         // Bottom Multi-Select Action Bar
-        if (isMultiSelectMode) {
+        if (isMultiSelectMode && galleryTab != 2) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Color(0xFF0F172A))
                     .border(0.5.dp, Color(0xFF1E293B))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (galleryTab == 0) {
                     val chosen = appPhotos.filter { selectedAppIds.contains(it.id) }
-                    Text("已选 ${chosen.size} 张", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("已选 ${chosen.size} 张", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
                             enabled = chosen.isNotEmpty(),
-                            onClick = {
-                                shareMultipleAppPhotos(context, chosen)
-                            },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            onClick = { shareMultipleAppPhotos(context, chosen) },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Text("分享", fontSize = 12.sp)
+                            Text("分享", fontSize = 11.5.sp)
+                        }
+                        OutlinedButton(
+                            enabled = chosen.isNotEmpty(),
+                            onClick = { onExportCollageReport(chosen) },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text("长图", fontSize = 11.5.sp, color = Color(0xFF34D399))
                         }
                         OutlinedButton(
                             enabled = chosen.isNotEmpty(),
                             onClick = { onExportCsvLedger(chosen) },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Text("台账CSV", fontSize = 12.sp, color = Color(0xFF38BDF8))
+                            Text("台账", fontSize = 11.5.sp, color = Color(0xFF38BDF8))
                         }
                         Button(
                             enabled = chosen.isNotEmpty(),
@@ -445,9 +483,9 @@ fun GalleryAndSystemPhotosScreen(
                                 isMultiSelectMode = false
                                 selectedAppIds = emptySet()
                             },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Text("删除", fontSize = 12.sp, color = Color.White)
+                            Text("删除", fontSize = 11.5.sp, color = Color.White)
                         }
                     }
                 } else {
@@ -463,6 +501,265 @@ fun GalleryAndSystemPhotosScreen(
                         }
                     ) {
                         Text("批量加水印 (${chosenUris.size})", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GalleryFootprintCanvasTab(
+    appPhotos: List<PhotoEntry>,
+    onOpenPhoto: (PhotoEntry) -> Unit
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val geoPhotos = remember(appPhotos) {
+        appPhotos.filter { it.config.hasValidCoords() }
+    }
+    if (geoPhotos.isEmpty()) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("暂无含定位坐标的照片", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                "开启手机 GPS 定位并拍摄照片后，实地轨迹与点位坐标将自动绘制在此足迹图中。",
+                color = Color(0xFF94A3B8),
+                fontSize = 12.5.sp,
+                textAlign = TextAlign.Center
+            )
+        }
+        return
+    }
+
+    var activeIndex by remember(geoPhotos.size) { mutableStateOf(0) }
+    val safeIdx = activeIndex.coerceIn(0, geoPhotos.lastIndex)
+    val current = geoPhotos[safeIdx]
+
+    fun projectCoords(w: Float, h: Float): List<Offset> {
+        val pad = w.coerceAtMost(h) * 0.14f
+        val usableW = (w - pad * 2f).coerceAtLeast(1f)
+        val usableH = (h - pad * 2f).coerceAtLeast(1f)
+        val minLat = geoPhotos.minOf { it.config.gcjLat }
+        val maxLat = geoPhotos.maxOf { it.config.gcjLat }
+        val minLon = geoPhotos.minOf { it.config.gcjLon }
+        val maxLon = geoPhotos.maxOf { it.config.gcjLon }
+        val spanLat = maxLat - minLat
+        val spanLon = maxLon - minLon
+        return geoPhotos.mapIndexed { idx, p ->
+            val x = if (spanLon < 1e-6) {
+                w * 0.5f + ((idx % 3) - 1) * 14f
+            } else {
+                pad + ((p.config.gcjLon - minLon) / spanLon).toFloat() * usableW
+            }
+            val y = if (spanLat < 1e-6) {
+                h * 0.5f + ((idx / 3) % 3 - 1) * 14f
+            } else {
+                h - pad - ((p.config.gcjLat - minLat) / spanLat).toFloat() * usableH
+            }
+            Offset(x, y)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "共 ${geoPhotos.size} 个实测点位（离线矢量轨迹图）",
+                color = Color(0xFFCBD5E1),
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "点位 #${safeIdx + 1}",
+                color = Color(0xFF38BDF8),
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        // Interactive Offline GPS Plot Canvas
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF0B1220))
+                .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(16.dp))
+        ) {
+            val hitRadiusPx = with(density) { 36.dp.toPx() }
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(geoPhotos) {
+                        detectTapGestures { tap ->
+                            val pts = projectCoords(size.width.toFloat(), size.height.toFloat())
+                            var bestIdx = -1
+                            var bestDist = hitRadiusPx
+                            pts.forEachIndexed { idx, pt ->
+                                val d = hypot((tap.x - pt.x).toDouble(), (tap.y - pt.y).toDouble()).toFloat()
+                                if (d <= bestDist) {
+                                    bestDist = d
+                                    bestIdx = idx
+                                }
+                            }
+                            if (bestIdx >= 0) activeIndex = bestIdx
+                        }
+                    }
+            ) {
+                val w = size.width
+                val h = size.height
+                val gridColor = Color(0xFF172236)
+                val gridStroke = 1.dp.toPx()
+                for (i in 1..4) {
+                    drawLine(gridColor, Offset(w * i / 5f, 0f), Offset(w * i / 5f, h), strokeWidth = gridStroke)
+                    drawLine(gridColor, Offset(0f, h * i / 5f), Offset(w, h * i / 5f), strokeWidth = gridStroke)
+                }
+
+                val pts = projectCoords(w, h)
+                if (pts.size >= 2) {
+                    val path = Path()
+                    val routePts = pts.reversed() // oldest -> newest
+                    path.moveTo(routePts.first().x, routePts.first().y)
+                    for (i in 1 until routePts.size) {
+                        path.lineTo(routePts[i].x, routePts[i].y)
+                    }
+                    drawPath(
+                        path = path,
+                        color = Color(0x8838BDF8),
+                        style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
+
+                pts.forEachIndexed { idx, pt ->
+                    if (idx != safeIdx) {
+                        drawCircle(Color(0xFF0F172A), radius = 7.dp.toPx(), center = pt)
+                        drawCircle(Color(0xFFF59E0B), radius = 5.dp.toPx(), center = pt)
+                    }
+                }
+                val activePt = pts[safeIdx]
+                drawCircle(Color(0x4438BDF8), radius = 16.dp.toPx(), center = activePt)
+                drawCircle(Color.White, radius = 8.5.dp.toPx(), center = activePt)
+                drawCircle(Color(0xFF0284C7), radius = 6.dp.toPx(), center = activePt)
+            }
+        }
+
+        // Point Index Pill Strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            geoPhotos.forEachIndexed { idx, item ->
+                val selected = idx == safeIdx
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (selected) Color(0xFF0284C7) else Color(0xFF1E293B))
+                        .clickable { activeIndex = idx }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "#${idx + 1} ${item.config.shortPoi.ifBlank { "点位" }.take(8)}",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        // Bottom Active Point Detail Card
+        var cardThumb by remember(current.id) { mutableStateOf<Bitmap?>(null) }
+        LaunchedEffect(current.id) {
+            cardThumb = withContext(Dispatchers.IO) {
+                BitmapCacheManager.loadDisplayBitmap(current.watermarkedFile, 240)
+            }
+        }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.Black)
+                        .clickable { onOpenPhoto(current) }
+                ) {
+                    cardThumb?.let { bmp ->
+                        if (!bmp.isRecycled) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        current.config.shortPoi.ifBlank { "实拍点位" },
+                        color = Color.White,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        current.config.timestamp,
+                        color = Color(0xFF94A3B8),
+                        fontSize = 11.sp
+                    )
+                    Text(
+                        CoordinateConverter.formatDecimalHemisphere(current.config.gcjLat, current.config.gcjLon, 5),
+                        color = Color(0xFF38BDF8),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.5.sp
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Button(
+                        onClick = { onOpenPhoto(current) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(30.dp)
+                    ) {
+                        Text("详情", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            AmapLauncher.jumpToAmapMarker(
+                                context = context,
+                                gcjLat = current.config.gcjLat,
+                                gcjLon = current.config.gcjLon,
+                                poiName = current.config.shortPoi.ifBlank { current.config.address }
+                            )
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(30.dp)
+                    ) {
+                        Text("跳高德", fontSize = 11.sp, color = Color(0xFF34D399))
                     }
                 }
             }
@@ -636,7 +933,6 @@ private fun AppPhotoImmersiveDetailScreen(
     initialPage: Int,
     onBack: () -> Unit,
     onEditWatermark: (PhotoEntry) -> Unit,
-    onVerifyPhoto: (QrCodeGenerator.VerifiedLocationPayload) -> Unit,
     onDeletePhoto: (PhotoEntry) -> Unit
 ) {
     val context = LocalContext.current
@@ -837,45 +1133,16 @@ private fun AppPhotoImmersiveDetailScreen(
                     Text("该照片未包含定位坐标（已隐藏坐标或无 GPS）", color = Color(0xFFFBBF24), fontSize = 12.5.sp)
                 }
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        enabled = cfg.hasValidCoords(),
-                        onClick = {
-                            showInfoSheet = false
-                            AmapLauncher.jumpToAmapMarker(context, cfg.gcjLat, cfg.gcjLon, cfg.shortPoi.ifBlank { cfg.address })
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("高德地图打点", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            showInfoSheet = false
-                            val exp = QrCodeGenerator.computeAntiTamperHash(cfg.gcjLat, cfg.gcjLon, cfg.timestamp, cfg.shortPoi, cfg.note, cfg.imageHash).take(12)
-                            onVerifyPhoto(
-                                QrCodeGenerator.VerifiedLocationPayload(
-                                    gcjLat = cfg.gcjLat,
-                                    gcjLon = cfg.gcjLon,
-                                    wgsLat = cfg.wgsLat,
-                                    wgsLon = cfg.wgsLon,
-                                    shortPoi = cfg.shortPoi,
-                                    timestamp = cfg.timestamp,
-                                    note = cfg.note,
-                                    imageHash = cfg.imageHash,
-                                    signature = cfg.antiTamperHash.take(12),
-                                    expectedSignature = exp,
-                                    ntpSynced = cfg.ntpSynced,
-                                    hasAntiTamper = cfg.antiTamperMode,
-                                    verified = cfg.isSignatureValid(),
-                                    sourceLabel = "水印相册原片核验"
-                                )
-                            )
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("SHA-256 验真报告", color = Color(0xFF34D399), fontSize = 12.5.sp)
-                    }
+                Button(
+                    enabled = cfg.hasValidCoords(),
+                    onClick = {
+                        showInfoSheet = false
+                        AmapLauncher.jumpToAmapMarker(context, cfg.gcjLat, cfg.gcjLon, cfg.shortPoi.ifBlank { cfg.address })
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("高德地图打点", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                 }
 
                 OutlinedButton(

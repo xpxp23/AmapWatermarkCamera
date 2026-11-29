@@ -403,10 +403,186 @@
   flex-shrink: 0;
 }
 
+/* 模板 5: 工地打卡徽章 */
+.wm-tpl-checkin {
+  flex: 1;
+  border: 1px solid #38bdf8;
+  border-radius: 18rpx;
+  padding: 14rpx 18rpx;
+  margin-right: 14rpx;
+  overflow: hidden;
+}
+
+.wm-checkin-top {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding-bottom: 10rpx;
+  margin-bottom: 10rpx;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.wm-checkin-badge {
+  padding: 6rpx 14rpx;
+  border-radius: 10rpx;
+  font-size: 20rpx;
+  font-weight: 800;
+  color: #0f172a;
+  margin-right: 12rpx;
+  flex-shrink: 0;
+}
+
+.wm-checkin-hm {
+  font-size: 42rpx;
+  font-weight: 800;
+  line-height: 1;
+  margin-right: 12rpx;
+  flex-shrink: 0;
+}
+
+.wm-checkin-datecol {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.wm-checkin-date {
+  font-size: 18rpx;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wm-checkin-sub {
+  font-size: 16.5rpx;
+  margin-top: 2rpx;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 模板 6: 执法取证双框核验单 */
+.wm-tpl-evidence {
+  flex: 1;
+  border: 2rpx solid #38bdf8;
+  border-radius: 12rpx;
+  margin-right: 14rpx;
+  overflow: hidden;
+}
+
+.wm-evidence-banner {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10rpx 14rpx;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.wm-evidence-title {
+  font-size: 21rpx;
+  font-weight: 800;
+  letter-spacing: 0.5rpx;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wm-evidence-seal {
+  font-size: 16.5rpx;
+  font-weight: 700;
+  padding: 3rpx 10rpx;
+  border: 1px solid;
+  border-radius: 6rpx;
+  margin-left: 8rpx;
+  flex-shrink: 0;
+}
+
+.wm-evidence-body {
+  padding: 10rpx 14rpx;
+}
+
+/* 模板 7: 极简角落角标 */
+.wm-tpl-corner {
+  flex: 1;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  border-radius: 12rpx;
+  padding: 10rpx 14rpx;
+  margin-right: 14rpx;
+  overflow: hidden;
+}
+
+.wm-corner-bar {
+  width: 6rpx;
+  border-radius: 3rpx;
+  margin-right: 12rpx;
+  flex-shrink: 0;
+}
+
+.wm-corner-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.wm-corner-poi {
+  font-size: 25rpx;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wm-corner-meta {
+  font-size: 18.5rpx;
+  margin-top: 3rpx;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 横屏拍摄自适应紧凑缩放 */
+.wm-overlay-root.is-landscape .live-wm-container {
+  left: 28rpx;
+  right: 28rpx;
+  bottom: 18rpx;
+}
+
+.wm-overlay-root.is-landscape .wm-tpl-card,
+.wm-overlay-root.is-landscape .wm-tpl-grid,
+.wm-overlay-root.is-landscape .wm-tpl-ledger,
+.wm-overlay-root.is-landscape .wm-tpl-checkin,
+.wm-overlay-root.is-landscape .wm-tpl-evidence,
+.wm-overlay-root.is-landscape .wm-tpl-corner {
+  flex: 0 1 62%;
+  max-width: 62%;
+}
+
+.wm-overlay-root.is-landscape .wm-big-time {
+  font-size: 64rpx;
+}
+
+.wm-overlay-root.is-landscape .wm-qr-preview-badge {
+  width: 90rpx;
+  padding: 5rpx;
+}
+
+.wm-overlay-root.is-landscape .wm-qr-box {
+  width: 74rpx;
+  height: 74rpx;
+}
+
 /* 无框净字模式 */
 .wm-tpl-card.clean-mode,
 .wm-tpl-grid.clean-mode,
 .wm-tpl-ledger.clean-mode,
+.wm-tpl-checkin.clean-mode,
+.wm-tpl-evidence.clean-mode,
+.wm-tpl-corner.clean-mode,
 .wm-tpl-film-full.clean-mode {
   border-color: transparent !important;
   background-color: transparent !important;

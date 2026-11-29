@@ -383,6 +383,55 @@
   flex-shrink: 0;
 }
 
+.gps-pill-orient {
+  font-size: 19rpx;
+  font-weight: 700;
+  color: #0284c7;
+  background-color: #e0f2fe;
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+  flex-shrink: 0;
+}
+
+/* 镜头右侧半透明变焦胶囊（贴合主流相机单手右拇指操作） */
+.lens-zoom-rail {
+  position: absolute;
+  right: 16rpx;
+  top: 44%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+  padding: 8rpx 6rpx;
+  border-radius: 999rpx;
+  background-color: rgba(15, 23, 42, 0.34);
+  backdrop-filter: blur(8px);
+  border: 1rpx solid rgba(255, 255, 255, 0.22);
+  z-index: 10;
+  pointer-events: auto;
+}
+
+.lens-zoom-chip {
+  min-width: 52rpx;
+  height: 44rpx;
+  line-height: 44rpx;
+  text-align: center;
+  border-radius: 999rpx;
+  font-size: 19rpx;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.86);
+  padding: 0 6rpx;
+  transition: all 0.14s ease;
+}
+
+.lens-zoom-chip.active {
+  background-color: rgba(255, 255, 255, 0.90);
+  color: #0f172a;
+  font-weight: 800;
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.24);
+}
+
 .status-chip {
   pointer-events: auto;
   font-size: 21rpx;
@@ -513,52 +562,23 @@
 /* ==================== 3. 清爽轻盈底部控制区 ==================== */
 .bottom-dock {
   background-color: var(--bg-surface);
-  padding: 14rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
+  padding: 12rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   align-items: center;
 }
 
-.zoom-bar-row {
+.dock-sub-row {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14rpx;
-  margin-bottom: 18rpx;
-}
-
-.zoom-bar {
-  display: inline-flex;
-  align-items: center;
-  gap: 6rpx;
-  background-color: #f3f4f6;
-  border-radius: 999rpx;
-  padding: 6rpx;
-}
-
-.zoom-chip {
-  min-width: 58rpx;
-  height: 44rpx;
-  line-height: 44rpx;
-  text-align: center;
-  border-radius: 999rpx;
-  font-size: 21rpx;
-  font-weight: 500;
-  color: #6b7280;
-  padding: 0 12rpx;
-}
-
-.zoom-chip.active {
-  background-color: #ffffff;
-  color: #111827;
-  font-weight: 700;
-  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.1);
+  margin-bottom: 14rpx;
 }
 
 .aspect-pill {
-  height: 54rpx;
-  line-height: 54rpx;
-  padding: 0 20rpx;
+  height: 48rpx;
+  line-height: 48rpx;
+  padding: 0 24rpx;
   border-radius: 999rpx;
   background-color: #f3f4f6;
   color: #4b5563;
@@ -1349,7 +1369,10 @@
 }
 
 .mini-1,
-.mini-4 {
+.mini-4,
+.mini-5,
+.mini-6,
+.mini-7 {
   background-color: rgba(15, 23, 42, 0.78);
   border-left: 4rpx solid;
   border-radius: 10rpx;
@@ -1358,6 +1381,9 @@
 
 .mini-1.light,
 .mini-4.light,
+.mini-5.light,
+.mini-6.light,
+.mini-7.light,
 .mini-2.light,
 .mini-3-bar.light {
   background-color: rgba(255, 255, 255, 0.92);
@@ -1365,6 +1391,9 @@
 
 .mini-1.clean,
 .mini-4.clean,
+.mini-5.clean,
+.mini-6.clean,
+.mini-7.clean,
 .mini-2.clean,
 .mini-3-bar.clean {
   background-color: transparent;
@@ -1543,6 +1572,85 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.mini-5-top {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  margin-bottom: 4rpx;
+}
+
+.mini-5-badge {
+  font-size: 14rpx;
+  font-weight: 700;
+  color: #0f172a;
+  padding: 2rpx 6rpx;
+  border-radius: 6rpx;
+}
+
+.mini-5-hm {
+  font-size: 24rpx;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1;
+}
+
+.mini-6-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4rpx;
+}
+
+.mini-6-t {
+  font-size: 17rpx;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mini-6-s {
+  font-size: 13rpx;
+  border: 1rpx solid;
+  border-radius: 4rpx;
+  padding: 1rpx 5rpx;
+  flex-shrink: 0;
+}
+
+.mini-7 {
+  display: flex;
+  align-items: stretch;
+  gap: 6rpx;
+  border-left: none;
+}
+
+.mini-7-bar {
+  width: 5rpx;
+  border-radius: 3rpx;
+  flex-shrink: 0;
+}
+
+.mini-7-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.mini-7-poi {
+  font-size: 18rpx;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mini-5.light .mini-5-hm,
+.mini-6.light .mini-6-t,
+.mini-7.light .mini-7-poi {
+  color: #111827;
 }
 
 .tpl-selected-overlay {

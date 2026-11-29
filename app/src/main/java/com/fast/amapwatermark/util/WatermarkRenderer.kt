@@ -25,12 +25,15 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /**
- * Watermark configuration stored alongside each captured photo's clean base image (v9.0.0).
- * Supports unlimited non-destructive re-rendering in both Portrait and Landscape,
- * High-Def Vector Mini-Map PiP, optional Template-0 bottom scrim, and SHA-256 + dHash Anti-Tamper Verification.
+ * Watermark configuration stored alongside each captured photo's clean base image (v2.5.1).
+ * Supports unlimited non-destructive re-rendering in both Portrait and Landscape, 8 templates,
+ * 3 visual themes (dark / light / clean), 3:4 aspect crop, and SHA-256 + dHash Anti-Tamper Verification.
  */
 data class WatermarkConfig(
     var styleTemplate: Int = 0,
+    var cardTheme: String = "dark", // "dark", "light", "clean"
+    var noWatermark: Boolean = false,
+    var aspectMode: String = "full", // "full", "3:4"
     var customTitle: String = "现场点位核验",
     var coordSystem: String = "WGS-84", // "WGS-84", "CGCS2000", or "GCJ-02"
     var useDms: Boolean = false,
@@ -92,6 +95,9 @@ data class WatermarkConfig(
     fun toJson(): String {
         return JSONObject().apply {
             put("styleTemplate", styleTemplate)
+            put("cardTheme", cardTheme)
+            put("noWatermark", noWatermark)
+            put("aspectMode", aspectMode)
             put("customTitle", customTitle)
             put("coordSystem", coordSystem)
             put("useDms", useDms)
@@ -140,9 +146,11 @@ data class WatermarkConfig(
     companion object {
         fun fromJson(jsonStr: String): WatermarkConfig {
             val o = JSONObject(jsonStr)
-            // Legacy "filterIndex" field is silently ignored for backward compatibility with v8 metadata
             return WatermarkConfig(
                 styleTemplate = o.optInt("styleTemplate", 0),
+                cardTheme = o.optString("cardTheme", "dark").let { if (it == "light" || it == "clean") it else "dark" },
+                noWatermark = o.optBoolean("noWatermark", false),
+                aspectMode = o.optString("aspectMode", "full").let { if (it == "3:4") "3:4" else "full" },
                 customTitle = o.optString("customTitle", "现场点位核验"),
                 coordSystem = o.optString("coordSystem", "WGS-84"),
                 useDms = o.optBoolean("useDms", false),
@@ -244,7 +252,9 @@ data class BatchWatermarkOptions(
     val manualGcjLat: Double? = null,
     val manualGcjLon: Double? = null,
     val manualPoi: String = "",
-    val manualAddress: String = ""
+    val manualAddress: String = "",
+    val overrideStyleTemplate: Int? = null,
+    val overrideCardTheme: String? = null
 )
 
 data class PhotoEntry(
@@ -411,14 +421,27 @@ object WatermarkRenderer {
         "工程巡检卡片",
         "经纬网格测绘",
         "极简胶片底栏",
-        "外业标准台账"
+        "外业标准台账",
+        "工地考勤打卡",
+        "执法取证核验",
+        "极简角落角标"
     )
     val STYLE_SHORT_NAMES = listOf(
         "大字时间",
         "巡检卡片",
         "网格测绘",
         "胶片底栏",
-        "标准台账"
+        "标准台账",
+        "工地打卡",
+        "执法取证",
+        "极简角标"
+    )
+    val STYLE_CATEGORIES = listOf("daily", "work", "gis", "daily", "work", "work", "gis", "daily")
+    val STYLE_TAGS = listOf("通用", "推荐", "测绘", "极简", "台账", "考勤", "专业", "风景")
+    val CARD_THEMES = listOf(
+        "dark" to "极夜黑",
+        "light" to "纯净白",
+        "clean" to "清透白"
     )
     val ACCENT_COLORS = listOf(
         Color.rgb(56, 189, 248),  // 天际蓝
@@ -426,6 +449,300 @@ object WatermarkRenderer {
         Color.rgb(251, 191, 36),  // 琥珀金
         Color.rgb(248, 113, 113)  // 珊瑚红
     )
+    val LIGHT_ACCENT_COLORS = listOf(
+        Color.rgb(2, 132, 199),   // 深空蓝
+        Color.rgb(5, 150, 105),   // 深翡翠
+        Color.rgb(217, 119, 6),   // 深琥珀
+        Color.rgb(220, 38, 38)    // 深绯红
+    )
+
+    data class ThemePalette(
+        val theme: String,
+        val cardBg: Int,
+        val hasBorder: Boolean,
+        val borderColor: Int,
+        val primaryText: Int,
+        val secondaryText: Int,
+        val mutedText: Int,
+        val accent: Int,
+        val noteColor: Int,
+        val envColor: Int,
+        val antiColor: Int,
+        val dividerColor: Int,
+        val headerFill: Int,
+        val qrBoxBg: Int,
+        val qrCaptionColor: Int
+    )
+
+    fun resolveThemePalette(cfg: WatermarkConfig): ThemePalette {
+        val rawAccent = ACCENT_COLORS.getOrElse(cfg.accentColorIndex) { ACCENT_COLORS[0] }
+        val theme = when (cfg.cardTheme) {
+            "light", "clean" -> cfg.cardTheme
+            else -> "dark"
+        }
+        if (theme == "light") {
+            val lightAccent = LIGHT_ACCENT_COLORS.getOrElse(cfg.accentColorIndex) { LIGHT_ACCENT_COLORS[0] }
+            val alpha = when {
+                cfg.bgAlpha < 150 -> 196
+                cfg.bgAlpha > 215 -> 247
+                else -> 232
+            }
+            return ThemePalette(
+                theme = "light",
+                cardBg = Color.argb(alpha, 255, 255, 255),
+                hasBorder = true,
+                borderColor = Color.argb(145, Color.red(lightAccent), Color.green(lightAccent), Color.blue(lightAccent)),
+                primaryText = Color.rgb(17, 24, 39),
+                secondaryText = Color.rgb(55, 65, 81),
+                mutedText = Color.rgb(107, 114, 128),
+                accent = lightAccent,
+                noteColor = Color.rgb(180, 83, 9),
+                envColor = Color.rgb(4, 120, 87),
+                antiColor = Color.rgb(5, 150, 105),
+                dividerColor = Color.argb(32, 15, 23, 42),
+                headerFill = Color.argb(24, Color.red(lightAccent), Color.green(lightAccent), Color.blue(lightAccent)),
+                qrBoxBg = Color.argb(245, 255, 255, 255),
+                qrCaptionColor = if (cfg.antiTamperMode) Color.rgb(5, 150, 105) else lightAccent
+            )
+        }
+        if (theme == "clean") {
+            return ThemePalette(
+                theme = "clean",
+                cardBg = Color.TRANSPARENT,
+                hasBorder = false,
+                borderColor = Color.TRANSPARENT,
+                primaryText = Color.WHITE,
+                secondaryText = Color.rgb(241, 245, 249),
+                mutedText = Color.rgb(226, 232, 240),
+                accent = rawAccent,
+                noteColor = Color.rgb(253, 230, 138),
+                envColor = Color.rgb(167, 243, 208),
+                antiColor = Color.rgb(52, 211, 153),
+                dividerColor = Color.argb(72, 255, 255, 255),
+                headerFill = Color.TRANSPARENT,
+                qrBoxBg = Color.argb(235, 255, 255, 255),
+                qrCaptionColor = Color.rgb(17, 24, 39)
+            )
+        }
+        return ThemePalette(
+            theme = "dark",
+            cardBg = Color.argb(cfg.bgAlpha.coerceIn(95, 242), 11, 19, 43),
+            hasBorder = true,
+            borderColor = Color.argb(128, Color.red(rawAccent), Color.green(rawAccent), Color.blue(rawAccent)),
+            primaryText = Color.WHITE,
+            secondaryText = Color.rgb(226, 232, 240),
+            mutedText = Color.rgb(148, 163, 184),
+            accent = rawAccent,
+            noteColor = Color.rgb(253, 230, 138),
+            envColor = Color.rgb(167, 243, 208),
+            antiColor = Color.rgb(52, 211, 153),
+            dividerColor = Color.argb(46, 255, 255, 255),
+            headerFill = Color.argb(56, Color.red(rawAccent), Color.green(rawAccent), Color.blue(rawAccent)),
+            qrBoxBg = Color.argb(cfg.bgAlpha.coerceIn(145, 245), 11, 19, 43),
+            qrCaptionColor = if (cfg.antiTamperMode) Color.rgb(52, 211, 153) else rawAccent
+        )
+    }
+
+    data class WatermarkPresetEntry(
+        val id: String,
+        val name: String,
+        val styleTemplate: Int,
+        val cardTheme: String,
+        val bgAlpha: Int,
+        val accentColorIndex: Int,
+        val fontScale: Float,
+        val bottomRight: Boolean,
+        val showBottomScrim: Boolean,
+        val customTitle: String,
+        val coordSystem: String,
+        val useDms: Boolean,
+        val showTime: Boolean,
+        val showLocation: Boolean,
+        val showCoords: Boolean,
+        val showCoordTag: Boolean,
+        val showAccuracy: Boolean,
+        val showAddress: Boolean,
+        val showNote: Boolean,
+        val showAltitude: Boolean,
+        val showAzimuth: Boolean,
+        val showQrCode: Boolean,
+        val note: String
+    ) {
+        fun toJsonObject(): JSONObject = JSONObject().apply {
+            put("id", id)
+            put("name", name)
+            put("styleTemplate", styleTemplate)
+            put("cardTheme", cardTheme)
+            put("bgAlpha", bgAlpha)
+            put("accentColorIndex", accentColorIndex)
+            put("fontScale", fontScale.toDouble())
+            put("bottomRight", bottomRight)
+            put("showBottomScrim", showBottomScrim)
+            put("customTitle", customTitle)
+            put("coordSystem", coordSystem)
+            put("useDms", useDms)
+            put("showTime", showTime)
+            put("showLocation", showLocation)
+            put("showCoords", showCoords)
+            put("showCoordTag", showCoordTag)
+            put("showAccuracy", showAccuracy)
+            put("showAddress", showAddress)
+            put("showNote", showNote)
+            put("showAltitude", showAltitude)
+            put("showAzimuth", showAzimuth)
+            put("showQrCode", showQrCode)
+            put("note", note)
+        }
+
+        companion object {
+            fun fromJsonObject(o: JSONObject): WatermarkPresetEntry = WatermarkPresetEntry(
+                id = o.optString("id", "preset_${System.currentTimeMillis()}"),
+                name = o.optString("name", "常用水印").take(18),
+                styleTemplate = o.optInt("styleTemplate", 0),
+                cardTheme = o.optString("cardTheme", "dark").let { if (it == "light" || it == "clean") it else "dark" },
+                bgAlpha = o.optInt("bgAlpha", 185),
+                accentColorIndex = o.optInt("accentColorIndex", 0),
+                fontScale = o.optDouble("fontScale", 1.0).toFloat(),
+                bottomRight = o.optBoolean("bottomRight", false),
+                showBottomScrim = o.optBoolean("showBottomScrim", false),
+                customTitle = o.optString("customTitle", "现场点位核验").take(18),
+                coordSystem = o.optString("coordSystem", "WGS-84"),
+                useDms = o.optBoolean("useDms", false),
+                showTime = o.optBoolean("showTime", true),
+                showLocation = o.optBoolean("showLocation", true),
+                showCoords = o.optBoolean("showCoords", true),
+                showCoordTag = o.optBoolean("showCoordTag", true),
+                showAccuracy = o.optBoolean("showAccuracy", true),
+                showAddress = o.optBoolean("showAddress", false),
+                showNote = o.optBoolean("showNote", true),
+                showAltitude = o.optBoolean("showAltitude", false),
+                showAzimuth = o.optBoolean("showAzimuth", false),
+                showQrCode = o.optBoolean("showQrCode", true),
+                note = o.optString("note", "").take(30)
+            )
+        }
+    }
+
+    fun presetsToJson(list: List<WatermarkPresetEntry>): String {
+        val arr = org.json.JSONArray()
+        list.take(20).forEach { arr.put(it.toJsonObject()) }
+        return arr.toString()
+    }
+
+    fun presetsFromJson(raw: String?): List<WatermarkPresetEntry> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                arr.optJSONObject(i)?.let { WatermarkPresetEntry.fromJsonObject(it) }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun encodePresetSharePayload(name: String, cfg: WatermarkConfig): String {
+        val alphaMode = when {
+            cfg.bgAlpha < 150 -> 0
+            cfg.bgAlpha > 215 -> 2
+            else -> 1
+        }
+        val minimal = JSONObject().apply {
+            put("v", 25)
+            put("n", name.ifBlank { cfg.customTitle }.take(18))
+            put("t", cfg.styleTemplate)
+            put("th", cfg.cardTheme)
+            put("a", alphaMode)
+            put("ac", cfg.accentColorIndex)
+            put("fs", cfg.fontScale.toDouble())
+            put("br", if (cfg.bottomRight) 1 else 0)
+            put("sc", if (cfg.showBottomScrim) 1 else 0)
+            put("ct", cfg.customTitle.take(18))
+            put("cs", cfg.coordSystem)
+            put("dm", if (cfg.useDms) 1 else 0)
+            put("sT", if (cfg.showTime) 1 else 0)
+            put("sL", if (cfg.showLocation) 1 else 0)
+            put("sC", if (cfg.showCoords) 1 else 0)
+            put("sG", if (cfg.showCoordTag) 1 else 0)
+            put("sP", if (cfg.showAccuracy) 1 else 0)
+            put("sA", if (cfg.showAddress) 1 else 0)
+            put("sN", if (cfg.showNote) 1 else 0)
+            put("sE", if (cfg.showAltitude || cfg.showAzimuth) 1 else 0)
+            put("sQ", if (cfg.showQrCode) 1 else 0)
+            put("nt", if (cfg.antiTamperMode) "" else cfg.note.take(30))
+        }
+        return "AMAP_WM_V25:" + minimal.toString()
+    }
+
+    fun decodePresetSharePayload(raw: String?): WatermarkPresetEntry? {
+        if (raw.isNullOrBlank()) return null
+        var s = raw.trim()
+        if (s.contains("%7B") || s.contains("AMAP_WM_V25%3A")) {
+            try { s = java.net.URLDecoder.decode(s, "UTF-8") } catch (_: Exception) {}
+        }
+        val idx = s.indexOf("AMAP_WM_V25:")
+        if (idx == -1) return null
+        val jsonPart = s.substring(idx + "AMAP_WM_V25:".length).trim()
+        return try {
+            val m = JSONObject(jsonPart)
+            val alphaMode = m.optInt("a", 1)
+            val mappedAlpha = when (alphaMode) {
+                0 -> 130
+                2 -> 235
+                else -> 195
+            }
+            val envFlag = m.optInt("sE", 0) == 1
+            WatermarkPresetEntry(
+                id = "preset_${System.currentTimeMillis()}",
+                name = m.optString("n", "好友分享水印").take(18),
+                styleTemplate = m.optInt("t", 0),
+                cardTheme = m.optString("th", "dark").let { if (it == "light" || it == "clean") it else "dark" },
+                bgAlpha = mappedAlpha,
+                accentColorIndex = m.optInt("ac", 0).coerceIn(0, ACCENT_COLORS.lastIndex),
+                fontScale = m.optDouble("fs", 1.0).toFloat().coerceIn(0.8f, 1.25f),
+                bottomRight = m.optInt("br", 0) == 1,
+                showBottomScrim = m.optInt("sc", 0) == 1,
+                customTitle = m.optString("ct", "现场点位核验").take(18),
+                coordSystem = m.optString("cs", "WGS-84"),
+                useDms = m.optInt("dm", 0) == 1,
+                showTime = m.optInt("sT", 1) != 0,
+                showLocation = m.optInt("sL", 1) != 0,
+                showCoords = m.optInt("sC", 1) != 0,
+                showCoordTag = m.optInt("sG", 1) != 0,
+                showAccuracy = m.optInt("sP", 1) != 0,
+                showAddress = m.optInt("sA", 0) == 1,
+                showNote = m.optInt("sN", 1) != 0,
+                showAltitude = envFlag,
+                showAzimuth = envFlag,
+                showQrCode = m.optInt("sQ", 1) != 0,
+                note = m.optString("nt", "").take(30)
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun cropBitmapForAspect(source: Bitmap, aspectMode: String): Bitmap {
+        if (aspectMode != "3:4") return source
+        val srcW = source.width
+        val srcH = source.height
+        val targetRatio = if (srcH >= srcW) 3.0 / 4.0 else 4.0 / 3.0
+        val curRatio = srcW.toDouble() / max(1, srcH).toDouble()
+        if (abs(curRatio - targetRatio) < 0.025) return source
+        return try {
+            if (curRatio > targetRatio) {
+                val sw = max(1, (srcH * targetRatio).roundToInt())
+                val sx = max(0, ((srcW - sw) / 2.0).roundToInt())
+                Bitmap.createBitmap(source, sx, 0, sw, srcH)
+            } else {
+                val sh = max(1, (srcW / targetRatio).roundToInt())
+                val sy = max(0, ((srcH - sh) / 2.0).roundToInt())
+                Bitmap.createBitmap(source, 0, sy, srcW, sh)
+            }
+        } catch (_: Exception) {
+            source
+        }
+    }
 
     private val TYPEFACE_MONO_BOLD: Typeface by lazy { Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) }
     private val TYPEFACE_SANS_LIGHT: Typeface by lazy { Typeface.create("sans-serif-light", Typeface.NORMAL) }
@@ -537,13 +854,16 @@ object WatermarkRenderer {
         val canvas = Canvas(out)
         val basePaint = Paint(Paint.ANTI_ALIAS_FLAG)
         canvas.drawBitmap(cleanBitmap, 0f, 0f, basePaint)
-        drawWatermarkOverlay(canvas, out.width, out.height, cfg)
+        if (!cfg.noWatermark) {
+            drawWatermarkOverlay(canvas, out.width, out.height, cfg)
+        }
         return out
     }
 
     fun drawWatermarkOverlay(canvas: Canvas, width: Int, height: Int, cfg: WatermarkConfig, isLivePreview: Boolean = false) {
+        if (cfg.noWatermark) return
         val isLandscape = width > height
-        val orientFactor = if (isLandscape) 0.86f else 1.0f
+        val orientFactor = if (isLandscape) 0.85f else 1.0f
         val baseScale = (min(width, height) / 1080f) * orientFactor * cfg.fontScale.coerceIn(0.78f, 1.25f)
 
         if (cfg.antiTamperMode && cfg.antiTamperHash.isBlank() && cfg.hasValidCoords()) {
@@ -564,7 +884,9 @@ object WatermarkRenderer {
             2 -> drawStyle2GisSurveyGrid(canvas, width, height, baseScale, isLandscape, cfg)
             3 -> drawStyle3MinimalistFilmBar(canvas, width, height, baseScale, isLandscape, cfg)
             4 -> drawStyle4LedgerTable(canvas, width, height, baseScale, isLandscape, cfg)
-            else -> drawStyle0CenteredBigTime(canvas, width, height, baseScale, isLandscape, cfg)
+            5 -> drawStyle5CheckInBadge(canvas, width, height, baseScale, isLandscape, cfg)
+            6 -> drawStyle6EvidenceAudit(canvas, width, height, baseScale, isLandscape, cfg)
+            else -> drawStyle7MinimalCorner(canvas, width, height, baseScale, isLandscape, cfg)
         }
 
         if (cfg.showQrCode && cfg.hasValidCoords()) {
@@ -716,6 +1038,7 @@ object WatermarkRenderer {
         isLivePreview: Boolean = false
     ) {
         val pool = paintPool.get()!!
+        val pal = resolveThemePalette(cfg)
         val effectiveTs = if (isLivePreview && cfg.antiTamperMode) {
             "${cfg.dateWeek.substringBefore(" ")} ${cfg.timeHm}:00"
         } else {
@@ -734,27 +1057,26 @@ object WatermarkRenderer {
         )
         val matrix = QrCodeGenerator.encodeUrlToMatrix(url)
         val modules = matrix.size
-        val qrBoxSize = (if (isLandscape) 136f else 150f) * scale
-        val labelH = 26f * scale
+        val qrBoxSize = (if (isLandscape) 128f else 140f) * scale
+        val labelH = 24f * scale
         val totalH = qrBoxSize + labelH
         val margin = 26f * scale
 
-        val placeLeft = cfg.bottomRight && cfg.styleTemplate in listOf(1, 2, 4)
+        val placeLeft = cfg.bottomRight && cfg.styleTemplate !in listOf(0, 3)
         val boxLeft = if (placeLeft) margin else (width - qrBoxSize - margin)
         val bottomOffset = if (cfg.styleTemplate == 3) (if (isLandscape) 104f else 118f) * scale else margin
         val boxTop = height - totalH - bottomOffset
 
-        val accentColor = ACCENT_COLORS.getOrElse(cfg.accentColorIndex) { ACCENT_COLORS[0] }
         pool.fillPaint.shader = null
-        pool.fillPaint.color = Color.argb(cfg.bgAlpha.coerceIn(145, 245), 11, 19, 43)
+        pool.fillPaint.color = pal.qrBoxBg
         pool.rectF.set(boxLeft, boxTop, boxLeft + qrBoxSize, boxTop + totalH)
         canvas.drawRoundRect(pool.rectF, 14f * scale, 14f * scale, pool.fillPaint)
 
-        pool.strokePaint.color = Color.argb(155, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+        pool.strokePaint.color = pal.qrCaptionColor
         pool.strokePaint.strokeWidth = 1.6f * scale
         canvas.drawRoundRect(pool.rectF, 14f * scale, 14f * scale, pool.strokePaint)
 
-        val pad = 8f * scale
+        val pad = 7f * scale
         val whiteSize = qrBoxSize - pad * 2f
         val whiteLeft = boxLeft + pad
         val whiteTop = boxTop + pad
@@ -779,15 +1101,23 @@ object WatermarkRenderer {
             }
         }
 
-        val caption = if (cfg.antiTamperMode) "扫码验真跳高德" else "扫码跳高德"
+        val caption = if (cfg.antiTamperMode) "防伪定位" else "扫码导航"
         pool.textPaint.apply {
             clearShadowLayer()
-            color = if (cfg.antiTamperMode) Color.rgb(52, 211, 153) else accentColor
-            textSize = 14.5f * scale
+            color = pal.qrCaptionColor
+            textSize = 14f * scale
             typeface = TYPEFACE_DEFAULT_BOLD
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText(caption, boxLeft + qrBoxSize / 2f, boxTop + qrBoxSize + 18f * scale, pool.textPaint)
+        canvas.drawText(caption, boxLeft + qrBoxSize / 2f, boxTop + qrBoxSize + 16f * scale, pool.textPaint)
+    }
+
+    private fun applyCleanTextShadow(paint: Paint, pal: ThemePalette, scale: Float) {
+        if (pal.theme == "clean") {
+            paint.setShadowLayer(8f * scale, 0f, 2f * scale, Color.argb(215, 0, 0, 0))
+        } else {
+            paint.clearShadowLayer()
+        }
     }
 
     private fun buildCoordString(cfg: WatermarkConfig): String {
@@ -946,9 +1276,11 @@ object WatermarkRenderer {
         }
 
         if (cfg.showCoords) {
+            val pal = resolveThemePalette(cfg)
+            val isClean = pal.theme == "clean"
             pool.monoPaint.apply {
-                clearShadowLayer()
-                color = accentColor
+                applyCleanTextShadow(this, pal, scale)
+                color = if (isClean) Color.WHITE else pal.accent
                 textSize = 23.5f * scale
                 typeface = TYPEFACE_MONO_BOLD
             }
@@ -959,16 +1291,18 @@ object WatermarkRenderer {
             val pillTop = cursorBottomY - 28f * scale
             pool.rectF.set(cx - textW / 2f - pillPadX, pillTop, cx + textW / 2f + pillPadX, pillTop + pillH)
 
-            pool.fillPaint.shader = null
-            pool.fillPaint.color = Color.argb(cfg.bgAlpha.coerceIn(90, 240), 11, 19, 43)
-            pool.strokePaint.color = Color.argb(105, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
-            pool.strokePaint.strokeWidth = 1.5f * scale
-
-            canvas.drawRoundRect(pool.rectF, 19f * scale, 19f * scale, pool.fillPaint)
-            canvas.drawRoundRect(pool.rectF, 19f * scale, 19f * scale, pool.strokePaint)
+            if (!isClean) {
+                pool.fillPaint.shader = null
+                pool.fillPaint.color = pal.cardBg
+                pool.strokePaint.color = pal.borderColor
+                pool.strokePaint.strokeWidth = 1.5f * scale
+                canvas.drawRoundRect(pool.rectF, 19f * scale, 19f * scale, pool.fillPaint)
+                canvas.drawRoundRect(pool.rectF, 19f * scale, 19f * scale, pool.strokePaint)
+            }
 
             pool.monoPaint.textAlign = Paint.Align.CENTER
             canvas.drawText(clippedCoord, cx, cursorBottomY, pool.monoPaint)
+            pool.monoPaint.clearShadowLayer()
             cursorBottomY -= 46f * scale
         }
 
@@ -1106,22 +1440,26 @@ object WatermarkRenderer {
         val boxLeft = if (cfg.bottomRight) (width - boxW - margin) else margin
         val boxTop = height - boxH - margin
 
-        val accentColor = ACCENT_COLORS.getOrElse(cfg.accentColorIndex) { ACCENT_COLORS[0] }
-        pool.fillPaint.shader = null
-        pool.fillPaint.color = Color.argb(cfg.bgAlpha.coerceIn(95, 242), 11, 19, 43)
-        pool.strokePaint.color = Color.argb(115, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
-        pool.strokePaint.strokeWidth = 1.8f * scale
-        pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
-        canvas.drawRoundRect(pool.rectF, 18f * scale, 18f * scale, pool.fillPaint)
-        canvas.drawRoundRect(pool.rectF, 18f * scale, 18f * scale, pool.strokePaint)
+        val pal = resolveThemePalette(cfg)
+        val accentColor = pal.accent
+        val isClean = pal.theme == "clean"
+        if (!isClean) {
+            pool.fillPaint.shader = null
+            pool.fillPaint.color = pal.cardBg
+            pool.strokePaint.color = pal.borderColor
+            pool.strokePaint.strokeWidth = 1.8f * scale
+            pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
+            canvas.drawRoundRect(pool.rectF, 18f * scale, 18f * scale, pool.fillPaint)
+            canvas.drawRoundRect(pool.rectF, 18f * scale, 18f * scale, pool.strokePaint)
+        }
 
         pool.fillPaint.color = accentColor
         pool.rectF.set(boxLeft + padX, boxTop + padY, boxLeft + padX + 7f * scale, boxTop + padY + 26f * scale)
         canvas.drawRoundRect(pool.rectF, 3.5f * scale, 3.5f * scale, pool.fillPaint)
 
         pool.textPaint.apply {
-            clearShadowLayer()
-            color = Color.WHITE
+            applyCleanTextShadow(this, pal, scale)
+            color = pal.primaryText
             textSize = 25.5f * scale
             typeface = TYPEFACE_DEFAULT_BOLD
             textAlign = Paint.Align.LEFT
@@ -1132,12 +1470,17 @@ object WatermarkRenderer {
         canvas.drawText(ellipsizeToWidth(titleText, pool.textPaint, maxTitleW), boxLeft + padX + 15f * scale, boxTop + padY + 22f * scale, pool.textPaint)
 
         if (cfg.showCoordTag) {
-            pool.fillPaint.color = if (cfg.antiTamperMode) Color.argb(65, 16, 185, 129) else Color.argb(55, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
-            pool.rectF.set(boxLeft + boxW - padX - badgeW, boxTop + padY - 2f * scale, boxLeft + boxW - padX, boxTop + padY + 28f * scale)
-            canvas.drawRoundRect(pool.rectF, 8f * scale, 8f * scale, pool.fillPaint)
+            if (!isClean) {
+                pool.fillPaint.color = if (cfg.antiTamperMode) Color.argb(45, Color.red(pal.antiColor), Color.green(pal.antiColor), Color.blue(pal.antiColor)) else pal.headerFill
+                pool.rectF.set(boxLeft + boxW - padX - badgeW, boxTop + padY - 2f * scale, boxLeft + boxW - padX, boxTop + padY + 28f * scale)
+                canvas.drawRoundRect(pool.rectF, 8f * scale, 8f * scale, pool.fillPaint)
+            } else {
+                pool.rectF.set(boxLeft + boxW - padX - badgeW, boxTop + padY - 2f * scale, boxLeft + boxW - padX, boxTop + padY + 28f * scale)
+            }
 
             pool.monoPaint.apply {
-                color = if (cfg.antiTamperMode) Color.rgb(52, 211, 153) else accentColor
+                applyCleanTextShadow(this, pal, scale)
+                color = if (cfg.antiTamperMode) pal.antiColor else accentColor
                 textSize = 18.5f * scale
                 textAlign = Paint.Align.CENTER
             }
@@ -1145,7 +1488,7 @@ object WatermarkRenderer {
             canvas.drawText(tagTxt, pool.rectF.centerX(), boxTop + padY + 19.5f * scale, pool.monoPaint)
         }
 
-        pool.strokePaint.color = Color.argb(45, 255, 255, 255)
+        pool.strokePaint.color = pal.dividerColor
         pool.strokePaint.strokeWidth = 1.2f * scale
         val sepY = boxTop + padY + headerHeight - 8f * scale
         canvas.drawLine(boxLeft + padX, sepY, boxLeft + boxW - padX, sepY, pool.strokePaint)
@@ -1164,22 +1507,26 @@ object WatermarkRenderer {
         val textStartX = boxLeft + textColLeftOffset
         pool.monoPaint.textSize = 22f * scale
         pool.monoPaint.textAlign = Paint.Align.LEFT
+        applyCleanTextShadow(pool.monoPaint, pal, scale)
         lines.forEachIndexed { idx, (label, value) ->
             val y = boxTop + padY + headerHeight + (idx + 0.78f) * lineGap
-            pool.monoPaint.color = Color.rgb(148, 163, 184)
+            pool.monoPaint.color = pal.mutedText
             val prefix = "$label："
             canvas.drawText(prefix, textStartX, y, pool.monoPaint)
             val lw = pool.monoPaint.measureText(prefix)
             pool.monoPaint.color = when (label) {
                 "经纬" -> accentColor
-                "环境" -> Color.rgb(167, 243, 208)
-                "备注" -> Color.rgb(253, 230, 138)
-                "验真" -> Color.rgb(52, 211, 153)
-                else -> Color.WHITE
+                "环境" -> pal.envColor
+                "备注" -> pal.noteColor
+                "验真" -> pal.antiColor
+                "时间", "地址" -> pal.secondaryText
+                else -> pal.primaryText
             }
             val clippedVal = ellipsizeToWidth(value, pool.monoPaint, maxContentW - lw)
             canvas.drawText(clippedVal, textStartX + lw, y, pool.monoPaint)
         }
+        pool.monoPaint.clearShadowLayer()
+        pool.textPaint.clearShadowLayer()
     }
 
     /**
@@ -1197,7 +1544,7 @@ object WatermarkRenderer {
         val margin = 26f * scale
         val hasQr = cfg.showQrCode && cfg.hasValidCoords()
         val qrSpace = if (hasQr) 178f * scale else 0f
-        val maxAllowedW = if (isLandscape) (width * 0.62f) else (width - margin * 2 - qrSpace)
+        val maxAllowedW = if (isLandscape) (width * 0.60f) else (width - margin * 2 - qrSpace)
         val embedMiniMap = cfg.showMiniMap && cfg.miniMapPosition == 0 && cfg.hasValidCoords()
         val mapSize = if (embedMiniMap) 160f * scale else 0f
         val boxW = maxAllowedW.coerceIn(420f * scale, 820f * scale)
@@ -1209,11 +1556,15 @@ object WatermarkRenderer {
         val boxLeft = if (cfg.bottomRight) (width - boxW - margin) else margin
         val boxTop = height - boxH - margin
 
-        val accentColor = ACCENT_COLORS.getOrElse(cfg.accentColorIndex) { ACCENT_COLORS[0] }
-        pool.fillPaint.shader = null
-        pool.fillPaint.color = Color.argb(cfg.bgAlpha.coerceIn(95, 242), 9, 14, 26)
-        pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
-        canvas.drawRoundRect(pool.rectF, 16f * scale, 16f * scale, pool.fillPaint)
+        val pal = resolveThemePalette(cfg)
+        val accentColor = pal.accent
+        val isClean = pal.theme == "clean"
+        if (!isClean) {
+            pool.fillPaint.shader = null
+            pool.fillPaint.color = pal.cardBg
+            pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
+            canvas.drawRoundRect(pool.rectF, 16f * scale, 16f * scale, pool.fillPaint)
+        }
 
         val gridLeft = if (embedMiniMap) (boxLeft + mapSize + 22f * scale) else boxLeft
         val gridW = (boxLeft + boxW) - gridLeft
@@ -1230,17 +1581,19 @@ object WatermarkRenderer {
         }
 
         val headerH = 52f * scale
-        pool.fillPaint.color = Color.argb(48, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
-        pool.rectF.set(gridLeft, boxTop, boxLeft + boxW, boxTop + headerH)
-        canvas.drawRoundRect(pool.rectF, 14f * scale, 14f * scale, pool.fillPaint)
+        if (!isClean) {
+            pool.fillPaint.color = pal.headerFill
+            pool.rectF.set(gridLeft, boxTop, boxLeft + boxW, boxTop + headerH)
+            canvas.drawRoundRect(pool.rectF, 14f * scale, 14f * scale, pool.fillPaint)
 
-        pool.strokePaint.color = Color.argb(135, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
-        pool.strokePaint.strokeWidth = 1.8f * scale
-        pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
-        canvas.drawRoundRect(pool.rectF, 16f * scale, 16f * scale, pool.strokePaint)
+            pool.strokePaint.color = pal.borderColor
+            pool.strokePaint.strokeWidth = 1.8f * scale
+            pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
+            canvas.drawRoundRect(pool.rectF, 16f * scale, 16f * scale, pool.strokePaint)
+        }
 
         pool.monoPaint.apply {
-            clearShadowLayer()
+            applyCleanTextShadow(this, pal, scale)
             color = accentColor
             textSize = 22f * scale
             typeface = TYPEFACE_MONO_BOLD
@@ -1253,7 +1606,7 @@ object WatermarkRenderer {
         }
         canvas.drawText(ellipsizeToWidth(headerLineText, pool.monoPaint, gridW - 28f * scale), gridLeft + 14f * scale, boxTop + 34f * scale, pool.monoPaint)
 
-        pool.strokePaint.color = Color.argb(55, 148, 163, 184)
+        pool.strokePaint.color = pal.dividerColor
         pool.strokePaint.strokeWidth = 1.2f * scale
         canvas.drawLine(gridLeft, boxTop + headerH, boxLeft + boxW, boxTop + headerH, pool.strokePaint)
 
@@ -1262,8 +1615,8 @@ object WatermarkRenderer {
         canvas.drawLine(midX, boxTop + headerH, midX, row2Bottom, pool.strokePaint)
 
         pool.textPaint.apply {
-            clearShadowLayer()
-            color = Color.rgb(148, 163, 184)
+            applyCleanTextShadow(this, pal, scale)
+            color = pal.mutedText
             textSize = 18f * scale
             typeface = Typeface.DEFAULT
             textAlign = Paint.Align.LEFT
@@ -1274,14 +1627,14 @@ object WatermarkRenderer {
         canvas.drawText(leftLabel, gridLeft + 14f * scale, boxTop + headerH + 28f * scale, pool.textPaint)
 
         pool.textPaint.apply {
-            color = Color.WHITE
+            color = pal.primaryText
             textSize = 22.5f * scale
             typeface = TYPEFACE_DEFAULT_BOLD
         }
         canvas.drawText(ellipsizeToWidth(leftValRaw, pool.textPaint, gridW * 0.48f - 22f * scale), gridLeft + 14f * scale, boxTop + headerH + 64f * scale, pool.textPaint)
 
         pool.textPaint.apply {
-            color = Color.rgb(148, 163, 184)
+            color = pal.mutedText
             textSize = 18f * scale
             typeface = Typeface.DEFAULT
         }
@@ -1290,7 +1643,7 @@ object WatermarkRenderer {
         canvas.drawText(rightLabel, midX + 14f * scale, boxTop + headerH + 28f * scale, pool.textPaint)
 
         pool.monoPaint.apply {
-            color = Color.WHITE
+            color = pal.primaryText
             textSize = 20f * scale
         }
         canvas.drawText(ellipsizeToWidth(rightValRaw, pool.monoPaint, gridW * 0.52f - 22f * scale), midX + 14f * scale, boxTop + headerH + 64f * scale, pool.monoPaint)
@@ -1298,7 +1651,7 @@ object WatermarkRenderer {
         if (hasFooter) {
             canvas.drawLine(gridLeft, row2Bottom, boxLeft + boxW, row2Bottom, pool.strokePaint)
             pool.textPaint.apply {
-                color = if (cfg.antiTamperMode) Color.rgb(52, 211, 153) else Color.rgb(253, 230, 138)
+                color = if (cfg.antiTamperMode) pal.antiColor else pal.noteColor
                 textSize = 19.5f * scale
                 typeface = Typeface.DEFAULT
             }
@@ -1318,6 +1671,8 @@ object WatermarkRenderer {
             }
             canvas.drawText(ellipsizeToWidth(footerRaw, pool.textPaint, gridW - 28f * scale), gridLeft + 14f * scale, row2Bottom + 32f * scale, pool.textPaint)
         }
+        pool.monoPaint.clearShadowLayer()
+        pool.textPaint.clearShadowLayer()
     }
 
     /**
@@ -1332,21 +1687,26 @@ object WatermarkRenderer {
         cfg: WatermarkConfig
     ) {
         val pool = paintPool.get()!!
+        val pal = resolveThemePalette(cfg)
+        val isClean = pal.theme == "clean"
         val barH = (if (isLandscape) 100f else 114f) * scale
         val barTop = height - barH
-        pool.fillPaint.shader = null
-        pool.fillPaint.color = Color.argb(cfg.bgAlpha.coerceIn(115, 245), 8, 12, 20)
-        canvas.drawRect(0f, barTop, width.toFloat(), height.toFloat(), pool.fillPaint)
+        val accentColor = pal.accent
 
-        val accentColor = ACCENT_COLORS.getOrElse(cfg.accentColorIndex) { ACCENT_COLORS[0] }
-        pool.strokePaint.color = accentColor
-        pool.strokePaint.strokeWidth = 2.8f * scale
-        canvas.drawLine(0f, barTop, width.toFloat(), barTop, pool.strokePaint)
+        if (!isClean) {
+            pool.fillPaint.shader = null
+            pool.fillPaint.color = pal.cardBg
+            canvas.drawRect(0f, barTop, width.toFloat(), height.toFloat(), pool.fillPaint)
+
+            pool.strokePaint.color = accentColor
+            pool.strokePaint.strokeWidth = 2.8f * scale
+            canvas.drawLine(0f, barTop, width.toFloat(), barTop, pool.strokePaint)
+        }
 
         val padX = 26f * scale
         pool.textPaint.apply {
-            clearShadowLayer()
-            color = Color.WHITE
+            applyCleanTextShadow(this, pal, scale)
+            color = pal.primaryText
             textSize = 26.5f * scale
             typeface = TYPEFACE_DEFAULT_BOLD
             textAlign = Paint.Align.LEFT
@@ -1360,8 +1720,8 @@ object WatermarkRenderer {
 
         if (cfg.showTime) {
             pool.monoPaint.apply {
-                clearShadowLayer()
-                color = Color.rgb(226, 232, 240)
+                applyCleanTextShadow(this, pal, scale)
+                color = pal.secondaryText
                 textSize = 20.5f * scale
                 textAlign = Paint.Align.RIGHT
                 typeface = TYPEFACE_MONO_BOLD
@@ -1384,7 +1744,7 @@ object WatermarkRenderer {
 
         if (cfg.showCoords) {
             pool.monoPaint.apply {
-                clearShadowLayer()
+                applyCleanTextShadow(this, pal, scale)
                 color = accentColor
                 textSize = (if (cfg.useDms) 20.5f else 22.5f) * scale
                 textAlign = Paint.Align.LEFT
@@ -1396,14 +1756,16 @@ object WatermarkRenderer {
 
         if (rightBadgeRaw.isNotEmpty()) {
             pool.textPaint.apply {
-                clearShadowLayer()
-                color = if (antiLine.isNotEmpty()) Color.rgb(52, 211, 153) else Color.rgb(253, 230, 138)
+                applyCleanTextShadow(this, pal, scale)
+                color = if (antiLine.isNotEmpty()) pal.antiColor else pal.noteColor
                 textSize = 19.5f * scale
                 typeface = Typeface.DEFAULT
                 textAlign = Paint.Align.RIGHT
             }
             canvas.drawText(ellipsizeToWidth(rightBadgeRaw, pool.textPaint, width * 0.34f), width - padX, barTop + 86f * scale, pool.textPaint)
         }
+        pool.monoPaint.clearShadowLayer()
+        pool.textPaint.clearShadowLayer()
     }
 
     /**
@@ -1443,30 +1805,34 @@ object WatermarkRenderer {
         val rowH = 39f * scale
         val hasQr = cfg.showQrCode && cfg.hasValidCoords()
         val qrSpace = if (hasQr) 178f * scale else 0f
-        val maxAllowedW = if (isLandscape) (width * 0.60f) else (width - margin * 2 - qrSpace)
+        val maxAllowedW = if (isLandscape) (width * 0.58f) else (width - margin * 2 - qrSpace)
         val boxW = (720f * scale).coerceAtMost(maxAllowedW.coerceAtLeast(380f * scale))
         val boxH = headerH + rows.size * rowH
         val boxLeft = if (cfg.bottomRight) (width - boxW - margin) else margin
         val boxTop = height - boxH - margin
 
-        val accentColor = ACCENT_COLORS.getOrElse(cfg.accentColorIndex) { ACCENT_COLORS[0] }
-        pool.fillPaint.shader = null
-        pool.fillPaint.color = Color.argb(cfg.bgAlpha.coerceIn(95, 240), 11, 19, 43)
-        pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
-        canvas.drawRoundRect(pool.rectF, 14f * scale, 14f * scale, pool.fillPaint)
+        val pal = resolveThemePalette(cfg)
+        val accentColor = pal.accent
+        val isClean = pal.theme == "clean"
+        if (!isClean) {
+            pool.fillPaint.shader = null
+            pool.fillPaint.color = pal.cardBg
+            pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
+            canvas.drawRoundRect(pool.rectF, 14f * scale, 14f * scale, pool.fillPaint)
 
-        pool.fillPaint.color = Color.argb(65, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
-        pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + headerH)
-        canvas.drawRoundRect(pool.rectF, 14f * scale, 14f * scale, pool.fillPaint)
+            pool.fillPaint.color = pal.headerFill
+            pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + headerH)
+            canvas.drawRoundRect(pool.rectF, 14f * scale, 14f * scale, pool.fillPaint)
 
-        pool.strokePaint.color = accentColor
-        pool.strokePaint.strokeWidth = 2.0f * scale
-        pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
-        canvas.drawRoundRect(pool.rectF, 14f * scale, 14f * scale, pool.strokePaint)
+            pool.strokePaint.color = pal.borderColor
+            pool.strokePaint.strokeWidth = 2.0f * scale
+            pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
+            canvas.drawRoundRect(pool.rectF, 14f * scale, 14f * scale, pool.strokePaint)
+        }
 
         pool.textPaint.apply {
-            clearShadowLayer()
-            color = Color.WHITE
+            applyCleanTextShadow(this, pal, scale)
+            color = pal.primaryText
             textSize = 23.5f * scale
             typeface = TYPEFACE_DEFAULT_BOLD
             textAlign = Paint.Align.LEFT
@@ -1475,12 +1841,13 @@ object WatermarkRenderer {
         canvas.drawText(ellipsizeToWidth(titleStr, pool.textPaint, boxW - 28f * scale), boxLeft + 14f * scale, boxTop + 30f * scale, pool.textPaint)
 
         val colSplitX = boxLeft + 132f * scale
+        pool.strokePaint.color = pal.dividerColor
         pool.strokePaint.strokeWidth = 1.2f * scale
         canvas.drawLine(boxLeft, boxTop + headerH, boxLeft + boxW, boxTop + headerH, pool.strokePaint)
         canvas.drawLine(colSplitX, boxTop + headerH, colSplitX, boxTop + boxH, pool.strokePaint)
 
         pool.monoPaint.apply {
-            clearShadowLayer()
+            applyCleanTextShadow(this, pal, scale)
             textSize = 21.5f * scale
             typeface = TYPEFACE_MONO_BOLD
             textAlign = Paint.Align.LEFT
@@ -1496,13 +1863,447 @@ object WatermarkRenderer {
             pool.monoPaint.color = accentColor
             canvas.drawText(k, boxLeft + 14f * scale, baselineY, pool.monoPaint)
             pool.monoPaint.color = when (k) {
-                "现场备注" -> Color.rgb(253, 230, 138)
-                "高程方位" -> Color.rgb(167, 243, 208)
-                "防伪签名" -> Color.rgb(52, 211, 153)
-                else -> Color.WHITE
+                "现场备注" -> pal.noteColor
+                "高程方位" -> pal.envColor
+                "防伪签名" -> pal.antiColor
+                else -> pal.primaryText
             }
             val clippedV = ellipsizeToWidth(v, pool.monoPaint, maxValW)
             canvas.drawText(clippedV, colSplitX + 12f * scale, baselineY, pool.monoPaint)
+        }
+        pool.monoPaint.clearShadowLayer()
+        pool.textPaint.clearShadowLayer()
+    }
+
+    /**
+     * Style 5: 工地考勤打卡 (Synced with Mini Program v2.5.1)
+     */
+    private fun drawStyle5CheckInBadge(
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        scale: Float,
+        isLandscape: Boolean,
+        cfg: WatermarkConfig
+    ) {
+        val pool = paintPool.get()!!
+        val pal = resolveThemePalette(cfg)
+        val isClean = pal.theme == "clean"
+        val margin = 26f * scale
+        val hasQr = cfg.showQrCode && cfg.hasValidCoords()
+        val qrSpace = if (hasQr) 178f * scale else 0f
+        val maxAllowedW = if (isLandscape) (width * 0.56f) else (width - margin * 2 - qrSpace)
+        val boxW = maxAllowedW.coerceIn(420f * scale, 820f * scale)
+        val padX = 22f * scale
+        val padY = 18f * scale
+        val topBarH = 66f * scale
+        val lineGap = 34f * scale
+
+        val rows = mutableListOf<Triple<String, String, Int>>()
+        if (cfg.showLocation) rows.add(Triple("地点", cfg.shortPoi.ifBlank { "实拍点位" }, pal.primaryText))
+        if (cfg.showCoords) rows.add(Triple("坐标", buildCoordString(cfg), pal.accent))
+        if (cfg.showAddress && cfg.address.isNotBlank()) rows.add(Triple("地址", cfg.address, pal.secondaryText))
+        val envLine = buildEnvTelemetryLine(cfg)
+        if (envLine.isNotEmpty()) rows.add(Triple("环境", envLine, pal.envColor))
+        if (cfg.showNote && cfg.note.isNotBlank()) rows.add(Triple("备注", cfg.note, pal.noteColor))
+        val antiLine = buildAntiTamperLine(cfg)
+        if (antiLine.isNotEmpty()) rows.add(Triple("防伪", antiLine, pal.antiColor))
+        if (rows.isEmpty()) rows.add(Triple("状态", cfg.customTitle.ifBlank { "现场考勤打卡" }, pal.primaryText))
+
+        val boxH = padY * 2 + topBarH + rows.size * lineGap
+        val boxLeft = if (cfg.bottomRight) (width - boxW - margin) else margin
+        val boxTop = height - boxH - margin
+
+        if (!isClean) {
+            pool.fillPaint.shader = null
+            pool.fillPaint.color = pal.cardBg
+            pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
+            canvas.drawRoundRect(pool.rectF, 18f * scale, 18f * scale, pool.fillPaint)
+            pool.strokePaint.color = pal.borderColor
+            pool.strokePaint.strokeWidth = 1.8f * scale
+            canvas.drawRoundRect(pool.rectF, 18f * scale, 18f * scale, pool.strokePaint)
+        }
+
+        val badgeW = 74f * scale
+        val badgeH = 38f * scale
+        pool.fillPaint.color = pal.accent
+        pool.rectF.set(boxLeft + padX, boxTop + padY + 4f * scale, boxLeft + padX + badgeW, boxTop + padY + 4f * scale + badgeH)
+        canvas.drawRoundRect(pool.rectF, 10f * scale, 10f * scale, pool.fillPaint)
+        pool.textPaint.apply {
+            clearShadowLayer()
+            color = Color.rgb(15, 23, 42)
+            textSize = 21f * scale
+            typeface = TYPEFACE_DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("打卡", pool.rectF.centerX(), boxTop + padY + 31f * scale, pool.textPaint)
+
+        var clockX = boxLeft + padX + badgeW + 14f * scale
+        pool.monoPaint.apply {
+            applyCleanTextShadow(this, pal, scale)
+            textAlign = Paint.Align.LEFT
+        }
+        if (cfg.showTime) {
+            pool.monoPaint.color = pal.primaryText
+            pool.monoPaint.textSize = 44f * scale
+            canvas.drawText(cfg.timeHm, clockX, boxTop + padY + 41f * scale, pool.monoPaint)
+            clockX += pool.monoPaint.measureText(cfg.timeHm) + 14f * scale
+        }
+
+        val remW = (boxLeft + boxW - padX - clockX).coerceAtLeast(80f * scale)
+        pool.textPaint.apply {
+            applyCleanTextShadow(this, pal, scale)
+            textAlign = Paint.Align.LEFT
+            typeface = TYPEFACE_DEFAULT_BOLD
+        }
+        if (cfg.showTime) {
+            pool.textPaint.color = pal.secondaryText
+            pool.textPaint.textSize = 19.5f * scale
+            canvas.drawText(ellipsizeToWidth(cfg.dateWeek, pool.textPaint, remW), clockX, boxTop + padY + 20f * scale, pool.textPaint)
+        }
+        pool.textPaint.color = pal.accent
+        pool.textPaint.textSize = 18.5f * scale
+        canvas.drawText(ellipsizeToWidth(cfg.customTitle.ifBlank { "现场考勤打卡" }, pool.textPaint, remW), clockX, boxTop + padY + 44f * scale, pool.textPaint)
+
+        pool.strokePaint.color = pal.dividerColor
+        pool.strokePaint.strokeWidth = 1.2f * scale
+        canvas.drawLine(boxLeft + padX, boxTop + padY + topBarH - 8f * scale, boxLeft + boxW - padX, boxTop + padY + topBarH - 8f * scale, pool.strokePaint)
+
+        pool.monoPaint.textSize = (if (cfg.useDms) 19.5f else 21f) * scale
+        val maxContentW = (boxW - padX * 2).coerceAtLeast(120f * scale)
+        rows.forEachIndexed { idx, (label, value, col) ->
+            val y = boxTop + padY + topBarH + (idx + 0.78f) * lineGap
+            val prefix = "$label："
+            pool.monoPaint.color = pal.mutedText
+            canvas.drawText(prefix, boxLeft + padX, y, pool.monoPaint)
+            val pw = pool.monoPaint.measureText(prefix)
+            pool.monoPaint.color = col
+            canvas.drawText(ellipsizeToWidth(value, pool.monoPaint, maxContentW - pw), boxLeft + padX + pw, y, pool.monoPaint)
+        }
+        pool.monoPaint.clearShadowLayer()
+        pool.textPaint.clearShadowLayer()
+    }
+
+    /**
+     * Style 6: 执法取证双框核验单 (Synced with Mini Program v2.5.1)
+     */
+    private fun drawStyle6EvidenceAudit(
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        scale: Float,
+        isLandscape: Boolean,
+        cfg: WatermarkConfig
+    ) {
+        val pool = paintPool.get()!!
+        val pal = resolveThemePalette(cfg)
+        val isClean = pal.theme == "clean"
+        val margin = 26f * scale
+        val hasQr = cfg.showQrCode && cfg.hasValidCoords()
+        val qrSpace = if (hasQr) 178f * scale else 0f
+        val maxAllowedW = if (isLandscape) (width * 0.56f) else (width - margin * 2 - qrSpace)
+        val boxW = maxAllowedW.coerceIn(420f * scale, 840f * scale)
+        val padX = 20f * scale
+        val headerH = 50f * scale
+        val lineGap = 34f * scale
+
+        val rows = mutableListOf<Triple<String, String, Int>>()
+        if (cfg.showTime) rows.add(Triple("时间", "${cfg.timestamp} ${cfg.dateWeek.substringAfter(" ", "")}".trim(), pal.primaryText))
+        if (cfg.showCoords) rows.add(Triple("经纬", buildCoordString(cfg), pal.accent))
+        if (cfg.showLocation) {
+            val locVal = if (cfg.showAddress && cfg.address.isNotBlank()) "${cfg.shortPoi} · ${cfg.address}" else cfg.shortPoi
+            rows.add(Triple("地点", locVal, pal.primaryText))
+        }
+        val envLine = buildEnvTelemetryLine(cfg)
+        if (envLine.isNotEmpty()) rows.add(Triple("传感", envLine, pal.envColor))
+        if (cfg.showNote && cfg.note.isNotBlank()) rows.add(Triple("事项", cfg.note, pal.noteColor))
+        val antiLine = buildAntiTamperLine(cfg)
+        if (antiLine.isNotEmpty()) rows.add(Triple("存证", antiLine, pal.antiColor))
+        if (rows.isEmpty()) rows.add(Triple("核验", cfg.coordSystem, pal.primaryText))
+
+        val boxH = headerH + rows.size * lineGap + 22f * scale
+        val boxLeft = if (cfg.bottomRight) (width - boxW - margin) else margin
+        val boxTop = height - boxH - margin
+
+        if (!isClean) {
+            pool.fillPaint.shader = null
+            pool.fillPaint.color = pal.cardBg
+            pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
+            canvas.drawRoundRect(pool.rectF, 12f * scale, 12f * scale, pool.fillPaint)
+
+            pool.fillPaint.color = pal.headerFill
+            pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + headerH)
+            canvas.drawRoundRect(pool.rectF, 12f * scale, 12f * scale, pool.fillPaint)
+
+            pool.strokePaint.color = pal.borderColor
+            pool.strokePaint.strokeWidth = 2.4f * scale
+            pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
+            canvas.drawRoundRect(pool.rectF, 12f * scale, 12f * scale, pool.strokePaint)
+        }
+
+        val sealW = 108f * scale
+        val sealText = if (cfg.antiTamperMode) "防伪存证" else cfg.coordSystem
+        val sealColor = if (cfg.antiTamperMode) pal.antiColor else pal.accent
+        pool.textPaint.apply {
+            applyCleanTextShadow(this, pal, scale)
+            color = pal.primaryText
+            textSize = 23.5f * scale
+            typeface = TYPEFACE_DEFAULT_BOLD
+            textAlign = Paint.Align.LEFT
+        }
+        canvas.drawText(
+            ellipsizeToWidth(cfg.customTitle.ifBlank { "现场执法取证" }, pool.textPaint, boxW - padX * 2 - sealW - 14f * scale),
+            boxLeft + padX,
+            boxTop + 33f * scale,
+            pool.textPaint
+        )
+
+        pool.strokePaint.color = sealColor
+        pool.strokePaint.strokeWidth = 1.4f * scale
+        pool.rectF.set(boxLeft + boxW - padX - sealW, boxTop + 10f * scale, boxLeft + boxW - padX, boxTop + 40f * scale)
+        canvas.drawRoundRect(pool.rectF, 6f * scale, 6f * scale, pool.strokePaint)
+        pool.monoPaint.apply {
+            applyCleanTextShadow(this, pal, scale)
+            color = sealColor
+            textSize = 16.5f * scale
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(sealText, pool.rectF.centerX(), boxTop + 30.5f * scale, pool.monoPaint)
+
+        pool.monoPaint.textAlign = Paint.Align.LEFT
+        pool.monoPaint.textSize = (if (cfg.useDms) 19.5f else 21f) * scale
+        val maxContentW = (boxW - padX * 2).coerceAtLeast(120f * scale)
+        rows.forEachIndexed { idx, (label, value, col) ->
+            val y = boxTop + headerH + 8f * scale + (idx + 0.72f) * lineGap
+            val prefix = "$label："
+            pool.monoPaint.color = pal.mutedText
+            canvas.drawText(prefix, boxLeft + padX, y, pool.monoPaint)
+            val pw = pool.monoPaint.measureText(prefix)
+            pool.monoPaint.color = col
+            canvas.drawText(ellipsizeToWidth(value, pool.monoPaint, maxContentW - pw), boxLeft + padX + pw, y, pool.monoPaint)
+        }
+        pool.monoPaint.clearShadowLayer()
+        pool.textPaint.clearShadowLayer()
+    }
+
+    /**
+     * Style 7: 极简角落日志角标 (Synced with Mini Program v2.5.1)
+     */
+    private fun drawStyle7MinimalCorner(
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        scale: Float,
+        isLandscape: Boolean,
+        cfg: WatermarkConfig
+    ) {
+        val pool = paintPool.get()!!
+        val pal = resolveThemePalette(cfg)
+        val isClean = pal.theme == "clean"
+        val margin = 26f * scale
+        val hasQr = cfg.showQrCode && cfg.hasValidCoords()
+        val qrSpace = if (hasQr) 178f * scale else 0f
+        val maxAllowedW = if (isLandscape) (width * 0.54f) else (width - margin * 2 - qrSpace)
+        val capW = maxAllowedW.coerceAtMost(760f * scale)
+        val padX = 18f * scale
+        val padY = 14f * scale
+        val barGap = 14f * scale
+
+        data class CornerLine(val txt: String, val col: Int, val sz: Float, val mono: Boolean, val bold: Boolean, val step: Float)
+        val lines = mutableListOf<CornerLine>()
+        if (cfg.showLocation) lines.add(CornerLine(cfg.shortPoi.ifBlank { "实拍点位" }, pal.primaryText, 27f * scale, false, true, 36f * scale))
+        if (cfg.showTime) lines.add(CornerLine("${cfg.timestamp} ${cfg.dateWeek.substringAfter(" ", "")}".trim(), pal.secondaryText, 20f * scale, true, true, 30f * scale))
+        if (cfg.showCoords) lines.add(CornerLine(buildCoordString(cfg), pal.accent, (if (cfg.useDms) 19f else 21f) * scale, true, true, 30f * scale))
+        if (cfg.showAddress && cfg.address.isNotBlank()) lines.add(CornerLine(cfg.address, pal.secondaryText, 19.5f * scale, false, false, 28f * scale))
+        if (cfg.showNote && cfg.note.isNotBlank()) lines.add(CornerLine(cfg.note, pal.noteColor, 20f * scale, false, true, 28f * scale))
+        val antiLine = buildAntiTamperLine(cfg)
+        if (antiLine.isNotEmpty()) lines.add(CornerLine(antiLine, pal.antiColor, 19f * scale, true, true, 28f * scale))
+        if (lines.isEmpty()) lines.add(CornerLine(cfg.shortPoi.ifBlank { "实拍点位" }, pal.primaryText, 26f * scale, false, true, 34f * scale))
+
+        var maxLineMeas = 160f * scale
+        lines.forEach { l ->
+            val p = if (l.mono) pool.monoPaint else pool.textPaint
+            p.textSize = l.sz
+            p.typeface = if (l.mono) TYPEFACE_MONO_BOLD else if (l.bold) TYPEFACE_DEFAULT_BOLD else Typeface.DEFAULT
+            maxLineMeas = max(maxLineMeas, p.measureText(l.txt))
+        }
+        val boxW = min(capW, maxLineMeas + padX * 2 + barGap + 8f * scale)
+        val boxH = padY * 2 + lines.sumOf { it.step.toDouble() }.toFloat()
+        val boxLeft = if (cfg.bottomRight) (width - boxW - margin) else margin
+        val boxTop = height - boxH - margin
+
+        if (!isClean) {
+            pool.fillPaint.shader = null
+            pool.fillPaint.color = pal.cardBg
+            pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
+            canvas.drawRoundRect(pool.rectF, 12f * scale, 12f * scale, pool.fillPaint)
+        }
+        pool.fillPaint.color = pal.accent
+        pool.rectF.set(boxLeft + padX, boxTop + padY, boxLeft + padX + 6f * scale, boxTop + boxH - padY)
+        canvas.drawRoundRect(pool.rectF, 3f * scale, 3f * scale, pool.fillPaint)
+
+        var curY = boxTop + padY
+        val textX = boxLeft + padX + barGap
+        val availW = (boxLeft + boxW - padX - textX).coerceAtLeast(80f * scale)
+        lines.forEach { l ->
+            curY += l.step * 0.78f
+            val p = if (l.mono) pool.monoPaint else pool.textPaint
+            applyCleanTextShadow(p, pal, scale)
+            p.color = l.col
+            p.textSize = l.sz
+            p.textAlign = Paint.Align.LEFT
+            p.typeface = if (l.mono) TYPEFACE_MONO_BOLD else if (l.bold) TYPEFACE_DEFAULT_BOLD else Typeface.DEFAULT
+            canvas.drawText(ellipsizeToWidth(l.txt, p, availW), textX, curY, p)
+            curY += l.step * 0.22f
+        }
+        pool.monoPaint.clearShadowLayer()
+        pool.textPaint.clearShadowLayer()
+    }
+
+    /**
+     * Render up to 9 photos into an airy light field collage report image (synced with Mini Program v2.5.1).
+     */
+    fun renderCollageReportBitmap(entries: List<PhotoEntry>): Bitmap {
+        val list = entries.take(9)
+        val w = 1080
+        val headerH = 148
+        val cardH = 264
+        val gap = 22
+        val padX = 36
+        val footerH = 74
+        val h = headerH + max(1, list.size) * (cardH + gap) + footerH
+
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        val txt = Paint(Paint.ANTI_ALIAS_FLAG)
+        val rect = RectF()
+
+        fill.color = Color.rgb(245, 246, 248)
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fill)
+
+        fill.color = Color.WHITE
+        canvas.drawRect(0f, 0f, w.toFloat(), headerH.toFloat(), fill)
+
+        fill.color = Color.rgb(37, 99, 235)
+        rect.set(padX.toFloat(), 44f, (padX + 26).toFloat(), 70f)
+        canvas.drawOval(rect, fill)
+
+        txt.apply {
+            color = Color.rgb(17, 24, 39)
+            textSize = 40f
+            typeface = TYPEFACE_DEFAULT_BOLD
+            textAlign = Paint.Align.LEFT
+        }
+        canvas.drawText("外业图文汇总汇报", (padX + 44).toFloat(), 72f, txt)
+
+        txt.apply {
+            color = Color.rgb(107, 114, 128)
+            textSize = 24f
+            typeface = Typeface.DEFAULT
+        }
+        canvas.drawText("共 ${list.size} 处实拍点位 · 极速高德水印相机 v2.5.1", (padX + 44).toFloat(), 114f, txt)
+
+        list.forEachIndexed { idx, entry ->
+            val topY = headerH + 16 + idx * (cardH + gap)
+            val c = entry.config
+            fill.color = Color.WHITE
+            rect.set(padX.toFloat(), topY.toFloat(), (w - padX).toFloat(), (topY + cardH).toFloat())
+            canvas.drawRoundRect(rect, 22f, 22f, fill)
+
+            stroke.color = Color.rgb(229, 231, 235)
+            stroke.strokeWidth = 2f
+            canvas.drawRoundRect(rect, 22f, 22f, stroke)
+
+            val thumbX = padX + 20f
+            val thumbY = topY + 20f
+            val thumbSz = 224f
+            fill.color = Color.rgb(229, 231, 235)
+            rect.set(thumbX, thumbY, thumbX + thumbSz, thumbY + thumbSz)
+            canvas.drawRoundRect(rect, 16f, 16f, fill)
+
+            val bmp = BitmapCacheManager.loadThumbnail(entry.watermarkedFile, 240, 240)
+            if (bmp != null && !bmp.isRecycled) {
+                canvas.save()
+                val clipPath = Path().apply { addRoundRect(rect, 16f, 16f, Path.Direction.CW) }
+                canvas.clipPath(clipPath)
+                val sc = max(thumbSz / bmp.width, thumbSz / bmp.height)
+                val dw = bmp.width * sc
+                val dh = bmp.height * sc
+                val dst = RectF(thumbX + (thumbSz - dw) / 2f, thumbY + (thumbSz - dh) / 2f, thumbX + (thumbSz + dw) / 2f, thumbY + (thumbSz + dh) / 2f)
+                canvas.drawBitmap(bmp, null, dst, null)
+                canvas.restore()
+            }
+
+            val infoX = thumbX + thumbSz + 24f
+            val infoW = w - padX - infoX - 20f
+
+            fill.color = Color.rgb(239, 246, 255)
+            rect.set(infoX, thumbY + 4f, infoX + 62f, thumbY + 38f)
+            canvas.drawRoundRect(rect, 17f, 17f, fill)
+            txt.apply {
+                color = Color.rgb(37, 99, 235)
+                textSize = 20f
+                typeface = TYPEFACE_DEFAULT_BOLD
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText("#${idx + 1}", infoX + 31f, thumbY + 28f, txt)
+
+            txt.apply {
+                textAlign = Paint.Align.LEFT
+                color = Color.rgb(17, 24, 39)
+                textSize = 28f
+            }
+            canvas.drawText(ellipsizeToWidth(c.shortPoi.ifBlank { "实拍点位" }, txt, infoW - 76f), infoX + 74f, thumbY + 30f, txt)
+
+            txt.apply {
+                color = Color.rgb(75, 85, 99)
+                textSize = 21f
+                typeface = TYPEFACE_MONO_BOLD
+            }
+            canvas.drawText("时间：${c.timestamp.ifBlank { "-" }}", infoX, thumbY + 76f, txt)
+            txt.color = Color.rgb(2, 132, 199)
+            canvas.drawText(String.format(Locale.US, "GCJ-02：%.6f°N, %.6f°E", c.gcjLat, c.gcjLon), infoX, thumbY + 114f, txt)
+            txt.color = Color.rgb(55, 65, 81)
+            txt.textSize = 20f
+            canvas.drawText(String.format(Locale.US, "WGS-84：%.6f°N, %.6f°E", c.wgsLat, c.wgsLon), infoX, thumbY + 148f, txt)
+            if (c.address.isNotBlank()) {
+                txt.color = Color.rgb(107, 114, 128)
+                txt.typeface = Typeface.DEFAULT
+                canvas.drawText(ellipsizeToWidth("地址：${c.address}", txt, infoW), infoX, thumbY + 184f, txt)
+            }
+            if (c.note.isNotBlank()) {
+                txt.color = Color.rgb(180, 83, 9)
+                txt.typeface = TYPEFACE_DEFAULT_BOLD
+                canvas.drawText(ellipsizeToWidth("备注：${c.note}", txt, infoW), infoX, thumbY + 216f, txt)
+            }
+        }
+
+        txt.apply {
+            color = Color.rgb(156, 163, 175)
+            textSize = 20f
+            typeface = Typeface.DEFAULT
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("由 极速高德水印相机 v2.5.1 生成 · 零偏差三坐标系图文台账", w / 2f, h - 26f, txt)
+        return out
+    }
+
+    fun exportCollageReportToGallery(context: Context, entries: List<PhotoEntry>): String {
+        if (entries.isEmpty()) return ""
+        val bmp = renderCollageReportBitmap(entries)
+        val tmpFile = File(context.cacheDir, "collage_report_${System.currentTimeMillis()}.jpg")
+        return try {
+            FileOutputStream(tmpFile).use { fos ->
+                bmp.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+            }
+            exportOrUpdateSystemCameraGallery(context, tmpFile, entries.first().config, suffix = "REPORT", existingUriOverride = "")
+        } catch (_: Exception) {
+            ""
+        } finally {
+            if (!bmp.isRecycled) bmp.recycle()
+            if (tmpFile.exists()) tmpFile.delete()
         }
     }
 

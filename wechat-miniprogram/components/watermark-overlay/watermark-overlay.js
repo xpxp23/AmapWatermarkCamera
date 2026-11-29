@@ -43,6 +43,9 @@ Component({
     antiTamperMode: { type: Boolean, value: false },
     ntpSynced: { type: Boolean, value: false },
     ntpOffsetMs: { type: Number, value: 0 },
+    deviceOrientation: { type: Number, value: 0 }, // 0=竖屏, 270=左横(逆时针90°), 90=右横(顺时针90°)
+    stageWidthPx: { type: Number, value: 0 },
+    stageHeightPx: { type: Number, value: 0 },
     showTime: { type: Boolean, value: true },
     showLoc: { type: Boolean, value: true },
     showCoords: { type: Boolean, value: true },
@@ -85,7 +88,9 @@ Component({
     resolvedQrBg: 'rgba(11, 19, 43, 0.92)',
     resolvedQrText: '#38bdf8',
     resolvedShadow: '0 2rpx 8rpx rgba(0, 0, 0, 0.78)',
-    isCleanTheme: false
+    isCleanTheme: false,
+    isLandscapeActive: false,
+    overlayBoxStyle: ''
   },
 
   lifetimes: {
@@ -110,7 +115,7 @@ Component({
         this._refreshAll();
       }
     },
-    'coordSys, useDms, gcjLat, gcjLon, wgsLat, wgsLon, accuracy, altitude, azimuthText, showCoordTag, showAccuracy, showEnv, shortPoi, note, antiTamperMode, hasRealFix, isManualCoord, ntpOffsetMs, cardTheme, bgAlphaMode, accentHex, cardBgRgba, fixedTimeHm, fixedTimeHms, fixedDateOnlyStr, fixedWeekStr, fixedDateWeek, fixedFullTs'() {
+    'coordSys, useDms, gcjLat, gcjLon, wgsLat, wgsLon, accuracy, altitude, azimuthText, showCoordTag, showAccuracy, showEnv, shortPoi, note, antiTamperMode, hasRealFix, isManualCoord, ntpOffsetMs, cardTheme, bgAlphaMode, accentHex, cardBgRgba, deviceOrientation, stageWidthPx, stageHeightPx, fixedTimeHm, fixedTimeHms, fixedDateOnlyStr, fixedWeekStr, fixedDateWeek, fixedFullTs'() {
       this._refreshAll();
     }
   },
@@ -197,6 +202,15 @@ Component({
         this.data.antiTamperMode
       );
 
+      const orient = Number(this.data.deviceOrientation) || 0;
+      const stW = Number(this.data.stageWidthPx) || 0;
+      const stH = Number(this.data.stageHeightPx) || 0;
+      const isLandscapeActive = (orient === 90 || orient === 270) && stW > 0 && stH > 0;
+      const rotCss = orient === 270 ? 90 : -90;
+      const overlayBoxStyle = isLandscapeActive
+        ? `width:${stH}px;height:${stW}px;left:50%;top:50%;right:auto;bottom:auto;transform:translate(-50%,-50%) rotate(${rotCss}deg);`
+        : '';
+
       this.setData({
         timeHm: t.hm,
         timeHms: t.hms,
@@ -223,7 +237,9 @@ Component({
         resolvedQrBg: pal.qrBoxBg,
         resolvedQrText: pal.qrLabelColor,
         resolvedShadow: pal.shadowStyle,
-        isCleanTheme: pal.theme === 'clean'
+        isCleanTheme: pal.theme === 'clean',
+        isLandscapeActive,
+        overlayBoxStyle
       });
     },
 

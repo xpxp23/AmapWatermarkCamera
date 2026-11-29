@@ -26,7 +26,7 @@ const { checkTextsSecurity, showViolationModal } = require('../../../utils/sec_c
 const { saveImageToAlbumWithPermission } = require('../../../utils/privacy.js');
 const { removeOfflinePhoto } = require('../../../utils/offline_queue.js');
 
-const TPL_NAMES = ['大字时间', '巡检卡片', '网格测绘', '胶片底栏', '标准台账'];
+const TPL_NAMES = ['大字时间', '巡检卡片', '网格测绘', '胶片底栏', '标准台账', '工地打卡', '执法取证', '极简角标'];
 const ACCENT_PALETTE = [
   { name: '天际蓝', hex: '#38bdf8' },
   { name: '翡翠绿', hex: '#34d399' },
@@ -518,7 +518,7 @@ Page({
     const cur = this.data.currentPhoto;
     if (!cur || !cur.cfg) {
       return {
-        title: '极速高德水印相机 v2.5',
+        title: '极速高德水印相机 v2.5.1',
         path: '/pages/index/index'
       };
     }

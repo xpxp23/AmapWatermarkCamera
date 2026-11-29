@@ -36,6 +36,9 @@ fun LocationCalibrationDialog(
     loc: LocationSnapshot,
     antiTamperMode: Boolean,
     locationManager: FastLocationManager,
+    customPois: List<String> = emptyList(),
+    onSaveCustomPoi: (String) -> Unit = {},
+    onDeleteCustomPoi: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -120,7 +123,7 @@ fun LocationCalibrationDialog(
 
                 if (antiTamperMode) {
                     Text(
-                        "当前处于「外业防篡改验真模式」，真实授时 (${loc.ntpSource})、实测坐标、地点名称与详细地址已全部锁定禁止手改。",
+                        "当前处于「外业防篡改锁定模式」，真实授时 (${loc.ntpSource})、实测坐标、地点名称与详细地址已全部锁定禁止手改。",
                         color = Color(0xFF34D399),
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold
@@ -138,12 +141,61 @@ fun LocationCalibrationDialog(
 
                 if (!antiTamperMode) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val nextStation = CoordinateConverter.incrementStationLabel(poiInput.ifBlank { loc.shortPoi })
+                                poiInput = nextStation
+                                Toast.makeText(context, "已顺延桩号：$nextStation", Toast.LENGTH_SHORT).show()
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("桩号 +1", fontSize = 11.5.sp, color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val trimmed = poiInput.trim()
+                                if (trimmed.isNotBlank()) {
+                                    onSaveCustomPoi(trimmed)
+                                    Toast.makeText(context, "已收藏常用点位：$trimmed", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("+ 收藏点位", fontSize = 11.5.sp, color = Color(0xFF34D399), fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        val combinedTags = (loc.nearbyPois + QUICK_POI_TAGS).distinct()
+                        customPois.forEach { fav ->
+                            InputChip(
+                                selected = poiInput.trim() == fav,
+                                onClick = { poiInput = fav },
+                                label = { Text("★ $fav", fontSize = 11.sp) },
+                                trailingIcon = {
+                                    Text(
+                                        "✕",
+                                        fontSize = 11.sp,
+                                        color = Color(0xFFF87171),
+                                        modifier = Modifier
+                                            .clickable { onDeleteCustomPoi(fav) }
+                                            .padding(horizontal = 2.dp)
+                                    )
+                                }
+                            )
+                        }
+                        val combinedTags = (loc.nearbyPois + QUICK_POI_TAGS)
+                            .filterNot { customPois.contains(it) }
+                            .distinct()
                         combinedTags.forEach { tag ->
                             SuggestionChip(
                                 onClick = { poiInput = tag },
@@ -250,6 +302,8 @@ fun LocationCalibrationDialog(
 fun CameraSettingsDialog(
     captureMode: Int,
     onCaptureModeChange: (Int) -> Unit,
+    aspectMode: String = "full",
+    onAspectModeChange: (String) -> Unit = {},
     styleTemplate: Int,
     showMiniMap: Boolean,
     onShowMiniMapChange: (Boolean) -> Unit,
@@ -280,7 +334,7 @@ fun CameraSettingsDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GearVectorIcon()
-                Text("相机引擎与定位设置 (v9.0.0)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.5.sp)
+                Text("相机引擎与定位设置 (v2.5.1)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.5.sp)
             }
         },
         text = {
@@ -303,6 +357,12 @@ fun CameraSettingsDialog(
                     fontSize = 11.sp
                 )
 
+                Text("照片画幅比例", color = Color(0xFF38BDF8), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    CompactToggleChip("全屏自适应", aspectMode != "3:4", Modifier.weight(1f)) { onAspectModeChange("full") }
+                    CompactToggleChip("工程 3:4 标准", aspectMode == "3:4", Modifier.weight(1f)) { onAspectModeChange("3:4") }
+                }
+
                 WatermarkToggleRow(
                     label = if (supportsMiniMap) "160×160 高德矢量缩略地图" else "高德矢量缩略地图（仅模板 2/3 支持）",
                     checked = showMiniMap && supportsMiniMap,
@@ -310,7 +370,7 @@ fun CameraSettingsDialog(
                     onCheckedChange = onShowMiniMapChange
                 )
                 WatermarkToggleRow(
-                    label = "外业防篡改验真模式 (NTP真时 + SHA-256 + 图像指纹)",
+                    label = "外业防篡改锁定模式 (NTP真时 + SHA-256 + 图像指纹)",
                     checked = antiTamperMode,
                     onCheckedChange = onAntiTamperModeChange
                 )
@@ -340,7 +400,7 @@ fun CameraSettingsDialog(
                 }
                 WatermarkToggleRow("同时保存无水印纯净原图到系统相册", keepCleanOriginal, onCheckedChange = onKeepCleanOriginalChange)
                 WatermarkToggleRow("取景框显示九宫格构图辅助线", showGridLines, onCheckedChange = onShowGridLinesChange)
-                if (styleTemplate in listOf(1, 2, 4)) {
+                if (styleTemplate in listOf(1, 2, 4, 5, 6, 7)) {
                     WatermarkToggleRow("卡片水印靠右下角对齐", bottomRight, onCheckedChange = onBottomRightChange)
                 }
 
@@ -359,173 +419,6 @@ fun CameraSettingsDialog(
         },
         confirmButton = {
             Button(onClick = onDismiss) { Text("确定") }
-        }
-    )
-}
-
-/**
- * Independent Anti-Tamper Verification Center Dialog (v9.0.0)
- */
-@Composable
-fun VerifyCenterDialog(
-    verifyPayload: QrCodeGenerator.VerifiedLocationPayload?,
-    onUpdatePayload: (QrCodeGenerator.VerifiedLocationPayload?) -> Unit,
-    onOpenGallery: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val context = LocalContext.current
-    var manualVerifyText by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF0F172A),
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShieldVerifyVectorIcon(modifier = Modifier.size(20.dp))
-                Text("高德水印识图验真中心", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.5.sp)
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = {
-                            onDismiss()
-                            onOpenGallery()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("相册选图验真", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val clipTxt = cm.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
-                            if (clipTxt.isNotBlank()) {
-                                manualVerifyText = clipTxt
-                                val parsed = QrCodeGenerator.parseAndVerifyPayload(clipTxt, "剪贴板链接核验")
-                                if (parsed != null) {
-                                    onUpdatePayload(parsed)
-                                } else {
-                                    Toast.makeText(context, "剪贴板内容未包含有效定位码参数", Toast.LENGTH_SHORT).show()
-                                }
-                            } else {
-                                Toast.makeText(context, "剪贴板为空", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("粘贴剪贴板核验", fontSize = 12.sp)
-                    }
-                }
-
-                val rep = verifyPayload
-                if (rep != null) {
-                    val borderCol = when {
-                        rep.hasAntiTamper && rep.verified -> Color(0xFF34D399)
-                        rep.hasAntiTamper && !rep.verified -> Color(0xFFF87171)
-                        else -> Color(0xFF38BDF8)
-                    }
-                    val statusBadge = when {
-                        rep.hasAntiTamper && rep.verified -> "SHA-256 防篡改核验通过 · 真实原片"
-                        rep.hasAntiTamper && !rep.verified -> "警告：签名不匹配 · 疑似被篡改"
-                        else -> "普通高德定位照片 (未开启防伪签名)"
-                    }
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF090D16)),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().border(1.5.dp, borderCol, RoundedCornerShape(12.dp))
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(statusBadge, color = borderCol, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text("核验来源: ${rep.sourceLabel}", color = Color(0xFF94A3B8), fontSize = 11.sp)
-                            Text("实拍点位: ${rep.shortPoi}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text(
-                                "高德 GCJ-02: ${CoordinateConverter.formatDecimalHemisphere(rep.gcjLat, rep.gcjLon, 6)}",
-                                color = Color(0xFF38BDF8),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.5.sp
-                            )
-                            Text(
-                                "大地 WGS-84: ${CoordinateConverter.formatDecimalHemisphere(rep.wgsLat, rep.wgsLon, 6)}",
-                                color = Color(0xFFCBD5E1),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.5.sp
-                            )
-                            if (rep.timestamp.isNotBlank()) {
-                                Text("记录时间: ${rep.timestamp} (${if (rep.ntpSynced) "NTP真时已锁" else "标准授时"})", color = Color.White, fontSize = 11.5.sp)
-                            }
-                            if (rep.note.isNotBlank()) {
-                                Text("内嵌备注: ${rep.note}", color = Color(0xFFFDE68A), fontSize = 11.5.sp)
-                            }
-                            if (rep.imageHash.isNotBlank()) {
-                                Text("图像指纹: ${rep.imageHash}", color = Color(0xFF34D399), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                            }
-                            if (rep.hasAntiTamper) {
-                                Text("内嵌签名: ${rep.signature}", color = Color(0xFF94A3B8), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                                Text("重算签名: ${rep.expectedSignature}", color = borderCol, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                            }
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(
-                            onClick = { AmapLauncher.jumpToAmapMarker(context, rep.gcjLat, rep.gcjLon, rep.shortPoi) },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("跳高德导航", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                val reportStr = buildString {
-                                    append("【高德水印相机 v9.0.0 · 验真报告】\n")
-                                    append("结论：$statusBadge\n")
-                                    append("点位：${rep.shortPoi}\n")
-                                    append("高德GCJ-02：${CoordinateConverter.formatDecimalHemisphere(rep.gcjLat, rep.gcjLon, 6)}\n")
-                                    append("时间：${rep.timestamp}\n")
-                                    if (rep.imageHash.isNotBlank()) append("图像指纹：${rep.imageHash}\n")
-                                    append("签名：${rep.signature}")
-                                }
-                                cm.setPrimaryClip(ClipData.newPlainText("VerifyReport", reportStr))
-                                Toast.makeText(context, "已复制完整验真报告", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("复制验真报告", fontSize = 12.sp)
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = manualVerifyText,
-                    onValueChange = { manualVerifyText = it },
-                    label = { Text("粘贴二维码链接或含 sig= 的防伪串核验") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Button(
-                    onClick = {
-                        val parsed = QrCodeGenerator.parseAndVerifyPayload(manualVerifyText, "手动输入链接核验")
-                        if (parsed != null) {
-                            onUpdatePayload(parsed)
-                        } else {
-                            Toast.makeText(context, "未能从文本中解析出高德坐标或防伪签名", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("立即解析并核验真伪")
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
         }
     )
 }

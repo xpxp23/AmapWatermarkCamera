@@ -79,6 +79,21 @@ object CoordinateConverter {
         return String.format(Locale.US, "%.${decimals}f°%s", abs(lat), ns)
     }
 
+    fun incrementStationLabel(label: String): String {
+        val s = label.trim().ifEmpty { "实拍点位" }
+        val match = Regex("^(.*?)(\\d+)([^\\d]*)$").find(s) ?: return "$s #2"
+        val prefix = match.groupValues[1]
+        val numStr = match.groupValues[2]
+        val suffix = match.groupValues[3]
+        val nextVal = ((numStr.toIntOrNull() ?: 0) + 1).toString()
+        val padded = if (numStr.length > 1 && nextVal.length < numStr.length) {
+            nextVal.padStart(numStr.length, '0')
+        } else {
+            nextVal
+        }
+        return "$prefix$padded$suffix"
+    }
+
     /**
      * Fixed DMS conversion with centisecond carry-over to prevent "59°60'60.00"" rounding overflow.
      */

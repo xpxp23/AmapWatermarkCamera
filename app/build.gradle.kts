@@ -11,8 +11,8 @@ android {
         applicationId = "com.fast.amapwatermark"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
-        versionName = "9.0.0"
+        versionCode = 10
+        versionName = "2.5.1"
     }
 
     buildTypes {

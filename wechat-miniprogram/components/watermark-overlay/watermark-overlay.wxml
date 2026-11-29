@@ -1,4 +1,4 @@
-<view class="wm-overlay-root">
+<view class="wm-overlay-root {{isLandscapeActive ? 'is-landscape' : ''}}" style="{{overlayBoxStyle}}">
   <!-- 模板 0 可选底部托底暗影 (默认关闭，开启时与 Canvas 导出一致) -->
   <view wx:if="{{styleTemplate === 0 && showBottomScrim}}" class="tpl0-bottom-scrim"></view>
 
@@ -82,7 +82,7 @@
 
     <!-- 模板 4: 外业标准台账 -->
     <view
-      wx:else
+      wx:elif="{{styleTemplate === 4}}"
       class="wm-tpl-ledger {{isCleanTheme ? 'clean-mode' : ''}}"
       style="background-color: {{resolvedCardBg}}; border-color: {{resolvedBorder}}; transform: scale({{fontScale}}); transform-origin: {{bottomRight ? 'right' : 'left'}} bottom; text-shadow: {{resolvedShadow}};"
       catchtap="onTapWatermark"
@@ -111,6 +111,70 @@
       <view wx:if="{{antiTamperMode}}" class="wm-ledger-row" style="border-top-color: {{resolvedDivider}};">
         <view class="wm-ledger-k" style="color: {{resolvedAccent}}; border-right-color: {{resolvedDivider}};">防伪签名</view>
         <view class="wm-ledger-v" style="color: {{resolvedAntiColor}};">SHA256:{{liveAntiTamperShort}}</view>
+      </view>
+    </view>
+
+    <!-- 模板 5: 工地考勤打卡 -->
+    <view
+      wx:elif="{{styleTemplate === 5}}"
+      class="wm-tpl-checkin {{isCleanTheme ? 'clean-mode' : ''}}"
+      style="background-color: {{resolvedCardBg}}; border-color: {{resolvedBorder}}; transform: scale({{fontScale}}); transform-origin: {{bottomRight ? 'right' : 'left'}} bottom; text-shadow: {{resolvedShadow}};"
+      catchtap="onTapWatermark"
+    >
+      <view class="wm-checkin-top" style="border-bottom-color: {{resolvedDivider}};">
+        <view class="wm-checkin-badge" style="background-color: {{resolvedAccent}};">打卡</view>
+        <view wx:if="{{showTime}}" class="wm-checkin-hm mono" style="color: {{resolvedTextPrimary}};">{{timeHm}}</view>
+        <view class="wm-checkin-datecol">
+          <view wx:if="{{showTime}}" class="wm-checkin-date" style="color: {{resolvedTextSecondary}};">{{dateWeek}}</view>
+          <view class="wm-checkin-sub" style="color: {{resolvedAccent}};">{{customTitle}}</view>
+        </view>
+      </view>
+      <view class="wm-card-lines">
+        <view wx:if="{{showLoc}}" class="wm-card-row" style="color: {{resolvedTextPrimary}};" catchtap="onTapPoi">地点：{{shortPoi}}</view>
+        <view wx:if="{{showCoords}}" class="wm-card-row {{useDms ? 'dms-compact' : ''}}" style="color: {{resolvedAccent}};">坐标：{{liveCoordStr}}</view>
+        <view wx:if="{{showAddress && fullAddr}}" class="wm-card-row" style="color: {{resolvedTextSecondary}};">地址：{{fullAddr}}</view>
+        <view wx:if="{{liveEnvStr}}" class="wm-card-row" style="color: {{resolvedEnvColor}};">环境：{{liveEnvStr}}</view>
+        <view wx:if="{{showNote && note}}" class="wm-card-row" style="color: {{resolvedNoteColor}};">备注：{{note}}</view>
+        <view wx:if="{{antiTamperMode}}" class="wm-card-row" style="color: {{resolvedAntiColor}};">防伪：SHA256:{{liveAntiTamperShort}}</view>
+      </view>
+    </view>
+
+    <!-- 模板 6: 执法取证双框核验单 -->
+    <view
+      wx:elif="{{styleTemplate === 6}}"
+      class="wm-tpl-evidence {{isCleanTheme ? 'clean-mode' : ''}}"
+      style="background-color: {{resolvedCardBg}}; border-color: {{resolvedBorder}}; transform: scale({{fontScale}}); transform-origin: {{bottomRight ? 'right' : 'left'}} bottom; text-shadow: {{resolvedShadow}};"
+      catchtap="onTapWatermark"
+    >
+      <view class="wm-evidence-banner" style="background-color: {{resolvedHeaderFill}}; border-bottom-color: {{resolvedDivider}};">
+        <view class="wm-evidence-title" style="color: {{resolvedTextPrimary}};">{{customTitle || '现场执法取证'}}</view>
+        <view class="wm-evidence-seal" style="color: {{antiTamperMode ? resolvedAntiColor : resolvedAccent}}; border-color: {{antiTamperMode ? resolvedAntiColor : resolvedAccent}};">{{antiTamperMode ? '防伪存证' : coordSys}}</view>
+      </view>
+      <view class="wm-evidence-body">
+        <view wx:if="{{showTime}}" class="wm-card-row mono" style="color: {{resolvedTextPrimary}};">时间：{{fullTs}} {{weekStr}}</view>
+        <view wx:if="{{showCoords}}" class="wm-card-row {{useDms ? 'dms-compact' : ''}}" style="color: {{resolvedAccent}};">经纬：{{liveCoordStr}}</view>
+        <view wx:if="{{showLoc}}" class="wm-card-row" style="color: {{resolvedTextPrimary}};" catchtap="onTapPoi">地点：{{shortPoi}}{{showAddress && fullAddr ? (' · ' + fullAddr) : ''}}</view>
+        <view wx:if="{{liveEnvStr}}" class="wm-card-row" style="color: {{resolvedEnvColor}};">传感：{{liveEnvStr}}</view>
+        <view wx:if="{{showNote && note}}" class="wm-card-row" style="color: {{resolvedNoteColor}};">事项：{{note}}</view>
+        <view wx:if="{{antiTamperMode}}" class="wm-card-row" style="color: {{resolvedAntiColor}};">存证码：SHA256:{{liveAntiTamperShort}}</view>
+      </view>
+    </view>
+
+    <!-- 模板 7: 极简角落日志角标 -->
+    <view
+      wx:else
+      class="wm-tpl-corner {{isCleanTheme ? 'clean-mode' : ''}}"
+      style="background-color: {{isCleanTheme ? 'transparent' : resolvedCardBg}}; transform: scale({{fontScale}}); transform-origin: {{bottomRight ? 'right' : 'left'}} bottom; text-shadow: {{resolvedShadow}};"
+      catchtap="onTapWatermark"
+    >
+      <view class="wm-corner-bar" style="background-color: {{resolvedAccent}};"></view>
+      <view class="wm-corner-info">
+        <view wx:if="{{showLoc}}" class="wm-corner-poi" style="color: {{resolvedTextPrimary}};" catchtap="onTapPoi">{{shortPoi}}</view>
+        <view wx:if="{{showTime}}" class="wm-corner-meta mono" style="color: {{resolvedTextSecondary}};">{{fullTs}} {{weekStr}}</view>
+        <view wx:if="{{showCoords}}" class="wm-corner-meta mono {{useDms ? 'dms-compact' : ''}}" style="color: {{resolvedAccent}};">{{liveCoordStr}}</view>
+        <view wx:if="{{showAddress && fullAddr}}" class="wm-corner-meta" style="color: {{resolvedTextSecondary}};">{{fullAddr}}</view>
+        <view wx:if="{{showNote && note}}" class="wm-corner-meta" style="color: {{resolvedNoteColor}};">{{note}}</view>
+        <view wx:if="{{antiTamperMode}}" class="wm-corner-meta mono" style="color: {{resolvedAntiColor}};">SHA256:{{liveAntiTamperShort}}</view>
       </view>
     </view>
 

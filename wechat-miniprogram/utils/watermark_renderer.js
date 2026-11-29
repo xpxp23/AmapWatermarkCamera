@@ -98,7 +98,9 @@ function computeCropRectForAspect(srcW, srcH, aspectMode) {
  * 在 Canvas 2D 上绘制 5 套水印模板（支持深色/清透白/无框主题）与高德定位码
  */
 function drawCanvasWatermarkAndQr(ctx, w, h, cfg) {
-  const scaleFactor = Math.min(w, h) / 1080;
+  const isLandscape = w > h;
+  const orientFactor = isLandscape ? 0.85 : 1.0;
+  const scaleFactor = (Math.min(w, h) / 1080) * orientFactor;
   const fScale = (Number(cfg.fontScale) || 1.0) * scaleFactor;
   const validCoord = hasValidCoords(cfg);
   const resolved = validCoord
@@ -139,6 +141,7 @@ function drawCanvasWatermarkAndQr(ctx, w, h, cfg) {
   const weekPart = cfg.weekStr || (cfg.dateWeek ? cfg.dateWeek.split(' ')[1] : '') || '';
   const placeCardRight = Boolean(cfg.bottomRight && cfg.styleTemplate !== 0 && cfg.styleTemplate !== 3);
   const showQrNow = Boolean(cfg.showQr && validCoord);
+  const landscapeCardCap = isLandscape ? Math.round(w * 0.56) : w;
 
   const applyShadow = () => {
     if (isLight && !isClean) {
@@ -263,7 +266,7 @@ function drawCanvasWatermarkAndQr(ctx, w, h, cfg) {
     const margin = Math.round(28 * scaleFactor);
     const boxW = Math.min(
       w - margin * 2 - (showQrNow ? Math.round(162 * scaleFactor) : 0),
-      Math.round((showQrNow ? 866 : 1024) * scaleFactor)
+      isLandscape ? landscapeCardCap : Math.round((showQrNow ? 866 : 1024) * scaleFactor)
     );
     const boxLeft = placeCardRight ? w - boxW - margin : margin;
     const padX = Math.round(24 * scaleFactor);
@@ -344,7 +347,7 @@ function drawCanvasWatermarkAndQr(ctx, w, h, cfg) {
     const margin = Math.round(28 * scaleFactor);
     const boxW = Math.min(
       w - margin * 2 - (showQrNow ? Math.round(162 * scaleFactor) : 0),
-      Math.round((showQrNow ? 866 : 1024) * scaleFactor)
+      isLandscape ? landscapeCardCap : Math.round((showQrNow ? 866 : 1024) * scaleFactor)
     );
     const boxLeft = placeCardRight ? w - boxW - margin : margin;
     const hasFooter = Boolean(antiLine || (cfg.showNote && cfg.note) || (cfg.showAddress && cfg.fullAddr) || envLine);
@@ -479,11 +482,11 @@ function drawCanvasWatermarkAndQr(ctx, w, h, cfg) {
       ctx.fillText(ellipsizeCanvasText(ctx, rightNoteRaw, w * 0.34), w - 26 * scaleFactor, barTop + Math.round(88 * fScale));
     }
     ctx.restore();
-  } else {
+  } else if (cfg.styleTemplate === 4) {
     const margin = Math.round(28 * scaleFactor);
     const boxW = Math.min(
       w - margin * 2 - (showQrNow ? Math.round(162 * scaleFactor) : 0),
-      Math.round((showQrNow ? 866 : 1024) * scaleFactor)
+      isLandscape ? landscapeCardCap : Math.round((showQrNow ? 866 : 1024) * scaleFactor)
     );
     const boxLeft = placeCardRight ? w - boxW - margin : margin;
     const rows = [];
@@ -557,6 +560,220 @@ function drawCanvasWatermarkAndQr(ctx, w, h, cfg) {
       ctx.fillText(r[0], boxLeft + 14 * scaleFactor, ty + Math.round(rowH * 0.68));
       ctx.fillStyle = r[2];
       ctx.fillText(ellipsizeCanvasText(ctx, r[1], maxValW), colSplit + 12 * scaleFactor, ty + Math.round(rowH * 0.68));
+    });
+    ctx.restore();
+  } else if (cfg.styleTemplate === 5) {
+    // 模板 5：工地考勤打卡
+    const margin = Math.round(28 * scaleFactor);
+    const boxW = Math.min(
+      w - margin * 2 - (showQrNow ? Math.round(162 * scaleFactor) : 0),
+      isLandscape ? landscapeCardCap : Math.round((showQrNow ? 860 : 980) * scaleFactor)
+    );
+    const boxLeft = placeCardRight ? w - boxW - margin : margin;
+    const padX = Math.round(22 * scaleFactor);
+    const padY = Math.round(18 * scaleFactor);
+    const topBarH = Math.round(66 * fScale);
+    const lineGap = Math.round(34 * fScale);
+
+    const rows = [];
+    if (cfg.showLoc) rows.push(['地点', cleanPoi, pal.primaryText]);
+    if (cfg.showCoords) rows.push(['坐标', coordLine, accentColor]);
+    if (cfg.showAddress && cfg.fullAddr) rows.push(['地址', cfg.fullAddr, pal.secondaryText]);
+    if (envLine) rows.push(['环境', envLine, pal.envColor]);
+    if (cfg.showNote && cfg.note) rows.push(['备注', cfg.note, pal.noteColor]);
+    if (antiLine) rows.push(['防伪', antiLine, pal.antiColor]);
+
+    const boxH = padY * 2 + topBarH + Math.max(1, rows.length) * lineGap;
+    const boxTop = h - boxH - margin;
+
+    ctx.save();
+    if (!isClean) {
+      ctx.fillStyle = cardBg;
+      drawRoundedRect(ctx, boxLeft, boxTop, boxW, boxH, 18 * scaleFactor);
+      ctx.fill();
+      ctx.strokeStyle = pal.borderColor;
+      ctx.lineWidth = (isLight ? 1.5 : 2) * scaleFactor;
+      ctx.stroke();
+    } else {
+      applyShadow();
+    }
+
+    // Badge "打卡"
+    const badgeW = Math.round(76 * fScale);
+    const badgeH = Math.round(40 * fScale);
+    ctx.fillStyle = accentColor;
+    drawRoundedRect(ctx, boxLeft + padX, boxTop + padY + 4 * scaleFactor, badgeW, badgeH, 10 * scaleFactor);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `bold ${Math.round(22 * fScale)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('打卡', boxLeft + padX + badgeW / 2, boxTop + padY + Math.round(32 * fScale));
+
+    let clockOffsetX = boxLeft + padX + badgeW + 14 * scaleFactor;
+    ctx.textAlign = 'left';
+    if (cfg.showTime) {
+      ctx.fillStyle = pal.primaryText;
+      ctx.font = `bold ${Math.round(46 * fScale)}px monospace`;
+      const hmStr = cfg.hm || '09:00';
+      ctx.fillText(hmStr, clockOffsetX, boxTop + padY + Math.round(42 * fScale));
+      clockOffsetX += ctx.measureText(hmStr).width + 16 * scaleFactor;
+    }
+
+    const remW = Math.max(80, boxLeft + boxW - padX - clockOffsetX);
+    if (cfg.showTime) {
+      ctx.fillStyle = pal.secondaryText;
+      ctx.font = `bold ${Math.round(20 * fScale)}px sans-serif`;
+      ctx.fillText(ellipsizeCanvasText(ctx, cfg.dateWeek || '', remW), clockOffsetX, boxTop + padY + Math.round(21 * fScale));
+    }
+    ctx.fillStyle = accentColor;
+    ctx.font = `bold ${Math.round(18.5 * fScale)}px sans-serif`;
+    ctx.fillText(ellipsizeCanvasText(ctx, cfg.customTitle || '现场考勤打卡', remW), clockOffsetX, boxTop + padY + Math.round(45 * fScale));
+
+    ctx.strokeStyle = pal.dividerColor;
+    ctx.lineWidth = 1.2 * scaleFactor;
+    ctx.beginPath();
+    ctx.moveTo(boxLeft + padX, boxTop + padY + topBarH - 8 * scaleFactor);
+    ctx.lineTo(boxLeft + boxW - padX, boxTop + padY + topBarH - 8 * scaleFactor);
+    ctx.stroke();
+
+    const rowFontPx = Math.round((cfg.useDms ? 19.5 : 21) * fScale);
+    ctx.font = `bold ${rowFontPx}px monospace`;
+    const maxTextW = Math.max(120, boxW - padX * 2);
+    rows.forEach((r, idx) => {
+      const y = boxTop + padY + topBarH + (idx + 0.78) * lineGap;
+      const prefix = r[0] + '：';
+      ctx.fillStyle = pal.labelMuted;
+      ctx.fillText(prefix, boxLeft + padX, y);
+      const pw = ctx.measureText(prefix).width;
+      ctx.fillStyle = r[2];
+      ctx.fillText(ellipsizeCanvasText(ctx, r[1], maxTextW - pw), boxLeft + padX + pw, y);
+    });
+    ctx.restore();
+  } else if (cfg.styleTemplate === 6) {
+    // 模板 6：执法取证双框核验单
+    const margin = Math.round(28 * scaleFactor);
+    const boxW = Math.min(
+      w - margin * 2 - (showQrNow ? Math.round(162 * scaleFactor) : 0),
+      isLandscape ? landscapeCardCap : Math.round((showQrNow ? 866 : 1000) * scaleFactor)
+    );
+    const boxLeft = placeCardRight ? w - boxW - margin : margin;
+    const padX = Math.round(20 * scaleFactor);
+    const headerH = Math.round(50 * fScale);
+    const lineGap = Math.round(34 * fScale);
+
+    const rows = [];
+    if (cfg.showTime) rows.push(['时间', `${cfg.fullTs} ${weekPart}`, pal.primaryText]);
+    if (cfg.showCoords) rows.push(['经纬', coordLine, accentColor]);
+    if (cfg.showLoc) rows.push(['地点', cfg.showAddress && cfg.fullAddr ? `${cleanPoi} · ${cfg.fullAddr}` : cleanPoi, pal.primaryText]);
+    if (envLine) rows.push(['传感', envLine, pal.envColor]);
+    if (cfg.showNote && cfg.note) rows.push(['事项', cfg.note, pal.noteColor]);
+    if (antiLine) rows.push(['存证', antiLine, pal.antiColor]);
+
+    const boxH = headerH + Math.max(1, rows.length) * lineGap + Math.round(22 * scaleFactor);
+    const boxTop = h - boxH - margin;
+
+    ctx.save();
+    if (!isClean) {
+      ctx.fillStyle = cardBg;
+      drawRoundedRect(ctx, boxLeft, boxTop, boxW, boxH, 12 * scaleFactor);
+      ctx.fill();
+      ctx.fillStyle = pal.headerFill;
+      drawRoundedRect(ctx, boxLeft, boxTop, boxW, headerH, 12 * scaleFactor);
+      ctx.fill();
+      ctx.strokeStyle = pal.borderColor;
+      ctx.lineWidth = 2.4 * scaleFactor;
+      drawRoundedRect(ctx, boxLeft, boxTop, boxW, boxH, 12 * scaleFactor);
+      ctx.stroke();
+    } else {
+      applyShadow();
+    }
+
+    const sealText = cfg.antiTamperMode ? '防伪存证' : resolved.tag;
+    const sealW = Math.round(108 * fScale);
+    ctx.fillStyle = pal.primaryText;
+    ctx.font = `bold ${Math.round(23.5 * fScale)}px sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.fillText(
+      ellipsizeCanvasText(ctx, cfg.customTitle || '现场执法取证', boxW - padX * 2 - sealW - 14 * scaleFactor),
+      boxLeft + padX,
+      boxTop + Math.round(33 * fScale)
+    );
+
+    const sealColor = cfg.antiTamperMode ? pal.antiColor : accentColor;
+    ctx.strokeStyle = sealColor;
+    ctx.lineWidth = 1.4 * scaleFactor;
+    drawRoundedRect(ctx, boxLeft + boxW - padX - sealW, boxTop + Math.round(10 * fScale), sealW, Math.round(30 * fScale), 6 * scaleFactor);
+    ctx.stroke();
+    ctx.fillStyle = sealColor;
+    ctx.font = `bold ${Math.round(17 * fScale)}px monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText(sealText, boxLeft + boxW - padX - sealW / 2, boxTop + Math.round(31 * fScale));
+
+    ctx.textAlign = 'left';
+    const rowFontPx = Math.round((cfg.useDms ? 19.5 : 21) * fScale);
+    ctx.font = `bold ${rowFontPx}px monospace`;
+    const maxTextW = Math.max(120, boxW - padX * 2);
+    rows.forEach((r, idx) => {
+      const y = boxTop + headerH + Math.round(8 * scaleFactor) + (idx + 0.72) * lineGap;
+      const prefix = r[0] + '：';
+      ctx.fillStyle = pal.labelMuted;
+      ctx.fillText(prefix, boxLeft + padX, y);
+      const pw = ctx.measureText(prefix).width;
+      ctx.fillStyle = r[2];
+      ctx.fillText(ellipsizeCanvasText(ctx, r[1], maxTextW - pw), boxLeft + padX + pw, y);
+    });
+    ctx.restore();
+  } else {
+    // 模板 7：极简角落角标
+    const margin = Math.round(28 * scaleFactor);
+    const maxW = Math.min(
+      w - margin * 2 - (showQrNow ? Math.round(162 * scaleFactor) : 0),
+      isLandscape ? landscapeCardCap : Math.round(780 * scaleFactor)
+    );
+    const padX = Math.round(18 * scaleFactor);
+    const padY = Math.round(14 * scaleFactor);
+    const barGap = Math.round(14 * scaleFactor);
+    const lines = [];
+    if (cfg.showLoc) lines.push({ text: cleanPoi, color: pal.primaryText, font: `bold ${Math.round(28 * fScale)}px sans-serif`, step: Math.round(36 * fScale) });
+    if (cfg.showTime) lines.push({ text: `${cfg.fullTs} ${weekPart}`.trim(), color: pal.secondaryText, font: `bold ${Math.round(20.5 * fScale)}px monospace`, step: Math.round(30 * fScale) });
+    if (cfg.showCoords) lines.push({ text: coordLine, color: accentColor, font: `bold ${Math.round((cfg.useDms ? 19 : 21) * fScale)}px monospace`, step: Math.round(30 * fScale) });
+    if (cfg.showAddress && cfg.fullAddr) lines.push({ text: cfg.fullAddr, color: pal.secondaryText, font: `normal ${Math.round(19.5 * fScale)}px sans-serif`, step: Math.round(28 * fScale) });
+    if (cfg.showNote && cfg.note) lines.push({ text: cfg.note, color: pal.noteColor, font: `bold ${Math.round(20 * fScale)}px sans-serif`, step: Math.round(28 * fScale) });
+    if (antiLine) lines.push({ text: antiLine, color: pal.antiColor, font: `bold ${Math.round(19 * fScale)}px monospace`, step: Math.round(28 * fScale) });
+    if (lines.length === 0) lines.push({ text: cleanPoi, color: pal.primaryText, font: `bold ${Math.round(26 * fScale)}px sans-serif`, step: Math.round(34 * fScale) });
+
+    let contentW = 0;
+    lines.forEach(l => {
+      ctx.font = l.font;
+      contentW = Math.max(contentW, ctx.measureText(l.text).width);
+    });
+    const boxW = Math.min(maxW, Math.round(contentW + padX * 2 + barGap + 8 * scaleFactor));
+    const boxH = padY * 2 + lines.reduce((sum, l) => sum + l.step, 0);
+    const boxLeft = placeCardRight ? w - boxW - margin : margin;
+    const boxTop = h - boxH - margin;
+
+    ctx.save();
+    if (!isClean) {
+      ctx.fillStyle = cardBg;
+      drawRoundedRect(ctx, boxLeft, boxTop, boxW, boxH, 12 * scaleFactor);
+      ctx.fill();
+    } else {
+      applyShadow();
+    }
+    ctx.fillStyle = accentColor;
+    drawRoundedRect(ctx, boxLeft + padX, boxTop + padY, 6 * scaleFactor, boxH - padY * 2, 3 * scaleFactor);
+    ctx.fill();
+
+    let curY = boxTop + padY;
+    const textX = boxLeft + padX + barGap;
+    const availW = boxLeft + boxW - padX - textX;
+    ctx.textAlign = 'left';
+    lines.forEach(l => {
+      curY += l.step * 0.78;
+      ctx.font = l.font;
+      ctx.fillStyle = l.color;
+      ctx.fillText(ellipsizeCanvasText(ctx, l.text, availW), textX, curY);
+      curY += l.step * 0.22;
     });
     ctx.restore();
   }
@@ -715,10 +932,14 @@ function renderWatermarkToTempFile(rawImagePath, cfg, options) {
       const info = await getImageInfoAsync(rawImagePath);
       const rawW0 = (info && info.width) || 1080;
       const rawH0 = (info && info.height) || 1440;
+      const orientDeg = cfg && (cfg.captureOrientDeg === 90 || cfg.captureOrientDeg === 270) ? cfg.captureOrientDeg : 0;
+      const needsRot0 = rawW0 < rawH0 && orientDeg !== 0;
       const crop0 = computeCropRectForAspect(rawW0, rawH0, cfg && cfg.aspectMode);
-      const initialDims = computeSafeExportDimensions(crop0.sw, crop0.sh);
+      const preDims0 = computeSafeExportDimensions(crop0.sw, crop0.sh);
+      const initW = needsRot0 ? preDims0.h : preDims0.w;
+      const initH = needsRot0 ? preDims0.w : preDims0.h;
 
-      let { canvas, isOffscreen } = createCanvasInstance(initialDims.w, initialDims.h, opts.fallbackCanvas);
+      let { canvas, isOffscreen } = createCanvasInstance(initW, initH, opts.fallbackCanvas);
       if (!canvas) {
         throw new Error('当前环境无法创建离屏画布');
       }
@@ -729,8 +950,11 @@ function renderWatermarkToTempFile(rawImagePath, cfg, options) {
         img = await loadCanvasImage(canvas, rawImagePath);
         const natW = img.width || rawW0;
         const natH = img.height || rawH0;
+        const needsRot = natW < natH && orientDeg !== 0;
         const crop = computeCropRectForAspect(natW, natH, cfg && cfg.aspectMode);
-        const { w, h } = computeSafeExportDimensions(crop.sw, crop.sh);
+        const preDims = computeSafeExportDimensions(crop.sw, crop.sh);
+        const w = needsRot ? preDims.h : preDims.w;
+        const h = needsRot ? preDims.w : preDims.h;
 
         if (w !== canvas.width || h !== canvas.height) {
           if (isOffscreen) {
@@ -750,7 +974,20 @@ function renderWatermarkToTempFile(rawImagePath, cfg, options) {
 
         const ctx = canvas.getContext('2d');
         ctx.clearRect(0, 0, w, h);
-        ctx.drawImage(img, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, w, h);
+        if (needsRot) {
+          ctx.save();
+          if (orientDeg === 270) {
+            ctx.translate(0, h);
+            ctx.rotate(-Math.PI / 2);
+          } else {
+            ctx.translate(w, 0);
+            ctx.rotate(Math.PI / 2);
+          }
+          ctx.drawImage(img, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, preDims.w, preDims.h);
+          ctx.restore();
+        } else {
+          ctx.drawImage(img, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, w, h);
+        }
         if (!cfg || !cfg.noWatermark) {
           drawCanvasWatermarkAndQr(ctx, w, h, cfg || {});
         }
@@ -851,7 +1088,7 @@ function renderCollageReportToTempFile(photos, options) {
         ctx.fillText(opts.title || '外业实拍图文汇报台账', padX + 46, 74);
         ctx.fillStyle = '#6b7280';
         ctx.font = 'normal 22px sans-serif';
-        ctx.fillText(`共 ${list.length} 处实拍点位 · 极速高德水印相机 v2.5`, padX + 46, 110);
+        ctx.fillText(`共 ${list.length} 处实拍点位 · 极速高德水印相机 v2.5.1`, padX + 46, 110);
 
         for (let i = 0; i < list.length; i++) {
           const item = list[i] || {};
@@ -939,7 +1176,7 @@ function renderCollageReportToTempFile(photos, options) {
         ctx.fillStyle = '#9ca3af';
         ctx.font = 'normal 20px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('由 极速高德水印相机 v2.5 生成 · 零偏差三坐标系图文台账', w / 2, h - 26);
+        ctx.fillText('由 极速高德水印相机 v2.5.1 生成 · 零偏差三坐标系图文台账', w / 2, h - 26);
 
         const tempFilePath = await exportCanvasToJpg(canvas, w, h, 0.9);
         return { tempFilePath, width: w, height: h };

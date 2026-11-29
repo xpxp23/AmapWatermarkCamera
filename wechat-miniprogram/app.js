@@ -8,7 +8,7 @@ const { initCloudSecurity } = require('./utils/sec_check.js');
 
 App({
   globalData: {
-    version: '2.5',
+    version: '2.5.1',
     sharedLocationPayload: null,
     launchQuery: null,
     photosDirty: false,

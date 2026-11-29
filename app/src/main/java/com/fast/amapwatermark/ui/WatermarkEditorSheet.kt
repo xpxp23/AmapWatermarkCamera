@@ -62,7 +62,7 @@ fun WatermarkEditorBottomSheet(
             },
             text = {
                 Text(
-                    "该照片在拍摄时已开启「外业防篡改验真模式」，其硬件真实 GPS 坐标、NTP 权威授时、点位备注及 SHA-256 + 图像指纹签名已锁定，禁止在相册中进行任何后期修改。",
+                    "该照片在拍摄时已开启「外业防篡改锁定模式」，其硬件真实 GPS 坐标、NTP 权威授时、点位备注及 SHA-256 + 图像指纹签名已锁定，禁止在相册中进行任何后期修改。",
                     color = Color.White,
                     fontSize = 13.sp
                 )
@@ -76,7 +76,9 @@ fun WatermarkEditorBottomSheet(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+    var editorTab by remember(target) { mutableStateOf(0) } // 0: 模板质感, 1: 内容与开关, 2: 时间与坐标
     var editTemplate by remember(target) { mutableStateOf(target.config.styleTemplate) }
+    var editCardTheme by remember(target) { mutableStateOf(target.config.cardTheme) }
     var editTitle by remember(target) { mutableStateOf(target.config.customTitle) }
     var editSys by remember(target) { mutableStateOf(target.config.coordSystem) }
     var editDms by remember(target) { mutableStateOf(target.config.useDms) }
@@ -150,6 +152,8 @@ fun WatermarkEditorBottomSheet(
 
         return target.config.copy(
             styleTemplate = editTemplate,
+            cardTheme = editCardTheme,
+            noWatermark = false,
             customTitle = editTitle,
             coordSystem = editSys,
             useDms = editDms,
@@ -191,7 +195,7 @@ fun WatermarkEditorBottomSheet(
     }
 
     LaunchedEffect(
-        previewBaseBmp, editTemplate, editTitle, editSys, editDms, editPoi, editAddr, editNote,
+        previewBaseBmp, editTemplate, editCardTheme, editTitle, editSys, editDms, editPoi, editAddr, editNote,
         editDatePart, editTimeHm, editTimeSec, editLat, editLon, editAltitude, editAzimuthDeg, editAccuracy,
         editAccentColorIndex, editFontScale, editBgAlpha, editShowTime, editShowLoc, editShowCoords,
         editShowCoordTag, editShowAccuracy, editShowAltitude, editShowAzimuth, editShowQr,
@@ -332,219 +336,243 @@ fun WatermarkEditorBottomSheet(
                 Text(err, color = Color(0xFFF87171), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
 
+            // 3 Clean Tabs
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf("模板与质感", "内容与开关", "时间与坐标").forEachIndexed { idx, label ->
+                    CompactToggleChip(label, editorTab == idx, Modifier.weight(1f)) { editorTab = idx }
+                }
+            }
+
             // Scrollable Controls
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 380.dp)
+                    .heightIn(max = 360.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    WatermarkRenderer.STYLE_NAMES.forEachIndexed { idx, name ->
-                        FilterChip(
-                            selected = editTemplate == idx,
-                            onClick = { editTemplate = idx },
-                            label = { Text(name, fontSize = 11.5.sp) }
+                when (editorTab) {
+                    0 -> {
+                        Text("选择水印样式 (共 ${WatermarkRenderer.STYLE_NAMES.size} 款)", color = Color(0xFF94A3B8), fontSize = 11.5.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            WatermarkRenderer.STYLE_NAMES.forEachIndexed { idx, name ->
+                                FilterChip(
+                                    selected = editTemplate == idx,
+                                    onClick = { editTemplate = idx },
+                                    label = { Text(name, fontSize = 11.5.sp) }
+                                )
+                            }
+                        }
+
+                        Text("视觉底板质感", color = Color(0xFF94A3B8), fontSize = 11.5.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            WatermarkRenderer.CARD_THEMES.forEach { (key, label) ->
+                                CompactToggleChip(label, editCardTheme == key, Modifier.weight(1f)) { editCardTheme = key }
+                            }
+                        }
+
+                        Text("点缀色、字号与卡片透明度", color = Color(0xFF94A3B8), fontSize = 11.5.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                val colors = listOf(Color(0xFF38BDF8), Color(0xFF34D399), Color(0xFFFBBF24), Color(0xFFF87171))
+                                colors.forEachIndexed { idx, c ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(c)
+                                            .border(if (editAccentColorIndex == idx) 2.5.dp else 0.dp, Color.White, CircleShape)
+                                            .clickable { editAccentColorIndex = idx }
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf(0.85f to "小字", 1.0f to "标准", 1.15f to "大字").forEach { (sc, lbl) ->
+                                    CompactToggleChip(lbl, abs(editFontScale - sc) < 0.05f) { editFontScale = sc }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf(120 to "通透", 185 to "标准", 230 to "深邃").forEach { (al, lbl) ->
+                                    CompactToggleChip(lbl, abs(editBgAlpha - al) < 20) { editBgAlpha = al }
+                                }
+                            }
+                        }
+
+                        if (editTemplate == 0) {
+                            CompactToggleChip(
+                                label = if (editShowBottomScrim) "底部托底暗影：开" else "底部托底暗影：关",
+                                selected = editShowBottomScrim,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { editShowBottomScrim = !editShowBottomScrim }
+                        }
+                        if (editTemplate in listOf(1, 2)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                CompactToggleChip("高德小图", editShowMiniMap, Modifier.weight(1f)) { editShowMiniMap = !editShowMiniMap }
+                                CompactToggleChip(
+                                    label = if (editMiniMapPos == 0) "小图: 卡片内" else "小图: 左上角",
+                                    selected = editShowMiniMap,
+                                    enabled = editShowMiniMap,
+                                    modifier = Modifier.weight(1f)
+                                ) { editMiniMapPos = if (editMiniMapPos == 0) 1 else 0 }
+                            }
+                        }
+                        if (editTemplate in listOf(1, 2, 4, 5, 6, 7)) {
+                            CompactToggleChip("靠右下角摆放", editBottomRight, Modifier.fillMaxWidth()) { editBottomRight = !editBottomRight }
+                        }
+                    }
+
+                    1 -> {
+                        OutlinedTextField(
+                            value = editTitle,
+                            onValueChange = { editTitle = it },
+                            label = { Text("卡片标题") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
                         )
+                        OutlinedTextField(
+                            value = editPoi,
+                            onValueChange = { editPoi = it },
+                            label = { Text("地点名称") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = editAddr,
+                            onValueChange = { editAddr = it },
+                            label = { Text("完整地址描述") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = editNote,
+                            onValueChange = { editNote = it },
+                            label = { Text("现场备注内容") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Text("水印显示字段开关", color = Color(0xFF94A3B8), fontSize = 11.5.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            CompactToggleChip("时间", editShowTime, Modifier.weight(1f)) { editShowTime = !editShowTime }
+                            CompactToggleChip("地点", editShowLoc, Modifier.weight(1f)) { editShowLoc = !editShowLoc }
+                            CompactToggleChip("经纬", editShowCoords, Modifier.weight(1f)) { editShowCoords = !editShowCoords }
+                            CompactToggleChip("定位码", editShowQr, Modifier.weight(1f)) { editShowQr = !editShowQr }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            CompactToggleChip("海拔", editShowAltitude, Modifier.weight(1f)) { editShowAltitude = !editShowAltitude }
+                            CompactToggleChip("方位", editShowAzimuth, Modifier.weight(1f)) { editShowAzimuth = !editShowAzimuth }
+                            CompactToggleChip("标签", editShowCoordTag, Modifier.weight(1f)) { editShowCoordTag = !editShowCoordTag }
+                            CompactToggleChip("精度", editShowAccuracy, Modifier.weight(1f)) { editShowAccuracy = !editShowAccuracy }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            CompactToggleChip("地址", editShowAddr, Modifier.weight(1f)) { editShowAddr = !editShowAddr }
+                            CompactToggleChip("备注", editShowNote, Modifier.weight(1f)) { editShowNote = !editShowNote }
+                        }
                     }
-                }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    CompactToggleChip("WGS-84", editSys == "WGS-84", Modifier.weight(1f)) { editSys = "WGS-84" }
-                    CompactToggleChip("CGCS2000", editSys == "CGCS2000", Modifier.weight(1f)) { editSys = "CGCS2000" }
-                    CompactToggleChip("GCJ-02", editSys == "GCJ-02", Modifier.weight(1f)) { editSys = "GCJ-02" }
-                    CompactToggleChip(if (editDms) "度分秒" else "十进制", editDms, Modifier.weight(1f)) { editDms = !editDms }
-                }
+                    else -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            CompactToggleChip("WGS-84", editSys == "WGS-84", Modifier.weight(1f)) { editSys = "WGS-84" }
+                            CompactToggleChip("CGCS2000", editSys == "CGCS2000", Modifier.weight(1f)) { editSys = "CGCS2000" }
+                            CompactToggleChip("GCJ-02", editSys == "GCJ-02", Modifier.weight(1f)) { editSys = "GCJ-02" }
+                            CompactToggleChip(if (editDms) "度分秒" else "十进制", editDms, Modifier.weight(1f)) { editDms = !editDms }
+                        }
 
-                // Date & time steppers + inputs
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    CompactToggleChip("-1天", false, Modifier.weight(1f)) { shiftDateTime(daysDelta = -1) }
-                    CompactToggleChip("+1天", false, Modifier.weight(1f)) { shiftDateTime(daysDelta = 1) }
-                    CompactToggleChip("-30分", false, Modifier.weight(1f)) { shiftDateTime(minutesDelta = -30) }
-                    CompactToggleChip("+30分", false, Modifier.weight(1f)) { shiftDateTime(minutesDelta = 30) }
-                    CompactToggleChip("当前", false, Modifier.weight(1f)) {
-                        val (hm, dw, ts) = WatermarkConfig.currentTimeStrings(Date())
-                        editDatePart = dw.substringBefore(" ")
-                        editTimeHm = hm
-                        editTimeSec = ts.substringAfterLast(":")
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(
-                        value = editDatePart,
-                        onValueChange = { editDatePart = it; validationError = null },
-                        label = { Text("日期 yyyy-MM-dd") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1.3f)
-                    )
-                    OutlinedTextField(
-                        value = editTimeHm,
-                        onValueChange = { editTimeHm = it; validationError = null },
-                        label = { Text("时分 HH:mm") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = editTimeSec,
-                        onValueChange = { editTimeSec = it; validationError = null },
-                        label = { Text("秒") },
-                        singleLine = true,
-                        modifier = Modifier.weight(0.65f)
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = editLat,
-                        onValueChange = { editLat = it; validationError = null },
-                        label = { Text("高德纬度 GCJ-02") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = editLon,
-                        onValueChange = { editLon = it; validationError = null },
-                        label = { Text("高德经度 GCJ-02") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                TextButton(
-                    onClick = {
-                        editLat = String.format(Locale.US, "%.6f", target.config.origGcjLat)
-                        editLon = String.format(Locale.US, "%.6f", target.config.origGcjLon)
-                        validationError = null
-                    },
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                ) {
-                    Text(
-                        "恢复拍摄原始坐标 (${String.format(Locale.US, "%.6f, %.6f", target.config.origGcjLat, target.config.origGcjLon)})",
-                        color = Color(0xFF38BDF8),
-                        fontSize = 12.sp
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(
-                        value = editAltitude,
-                        onValueChange = { editAltitude = it },
-                        label = { Text("海拔(m)") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = editAzimuthDeg,
-                        onValueChange = { editAzimuthDeg = it },
-                        label = { Text("方位角(°)") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = editAccuracy,
-                        onValueChange = { editAccuracy = it },
-                        label = { Text("精度(±m)") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                OutlinedTextField(
-                    value = editTitle,
-                    onValueChange = { editTitle = it },
-                    label = { Text("卡片标题") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = editPoi,
-                    onValueChange = { editPoi = it },
-                    label = { Text("地点名称") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = editAddr,
-                    onValueChange = { editAddr = it },
-                    label = { Text("完整地址描述") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = editNote,
-                    onValueChange = { editNote = it },
-                    label = { Text("现场备注内容") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Text("点缀色、字号与卡片透明度", color = Color(0xFF94A3B8), fontSize = 11.5.sp)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val colors = listOf(Color(0xFF38BDF8), Color(0xFF34D399), Color(0xFFFBBF24), Color(0xFFF87171))
-                        colors.forEachIndexed { idx, c ->
-                            Box(
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .clip(CircleShape)
-                                    .background(c)
-                                    .border(if (editAccentColorIndex == idx) 2.5.dp else 0.dp, Color.White, CircleShape)
-                                    .clickable { editAccentColorIndex = idx }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            CompactToggleChip("-1天", false, Modifier.weight(1f)) { shiftDateTime(daysDelta = -1) }
+                            CompactToggleChip("+1天", false, Modifier.weight(1f)) { shiftDateTime(daysDelta = 1) }
+                            CompactToggleChip("-30分", false, Modifier.weight(1f)) { shiftDateTime(minutesDelta = -30) }
+                            CompactToggleChip("+30分", false, Modifier.weight(1f)) { shiftDateTime(minutesDelta = 30) }
+                            CompactToggleChip("当前", false, Modifier.weight(1f)) {
+                                val (hm, dw, ts) = WatermarkConfig.currentTimeStrings(Date())
+                                editDatePart = dw.substringBefore(" ")
+                                editTimeHm = hm
+                                editTimeSec = ts.substringAfterLast(":")
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedTextField(
+                                value = editDatePart,
+                                onValueChange = { editDatePart = it; validationError = null },
+                                label = { Text("日期 yyyy-MM-dd") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1.3f)
+                            )
+                            OutlinedTextField(
+                                value = editTimeHm,
+                                onValueChange = { editTimeHm = it; validationError = null },
+                                label = { Text("时分 HH:mm") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = editTimeSec,
+                                onValueChange = { editTimeSec = it; validationError = null },
+                                label = { Text("秒") },
+                                singleLine = true,
+                                modifier = Modifier.weight(0.65f)
                             )
                         }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf(0.85f to "小字", 1.0f to "标准", 1.15f to "大字").forEach { (sc, lbl) ->
-                            CompactToggleChip(lbl, abs(editFontScale - sc) < 0.05f) { editFontScale = sc }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf(120 to "通透", 185 to "标准", 230 to "深邃").forEach { (al, lbl) ->
-                            CompactToggleChip(lbl, abs(editBgAlpha - al) < 20) { editBgAlpha = al }
-                        }
-                    }
-                }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    CompactToggleChip("时间", editShowTime, Modifier.weight(1f)) { editShowTime = !editShowTime }
-                    CompactToggleChip("地点", editShowLoc, Modifier.weight(1f)) { editShowLoc = !editShowLoc }
-                    CompactToggleChip("经纬", editShowCoords, Modifier.weight(1f)) { editShowCoords = !editShowCoords }
-                    CompactToggleChip("定位码", editShowQr, Modifier.weight(1f)) { editShowQr = !editShowQr }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    CompactToggleChip("海拔", editShowAltitude, Modifier.weight(1f)) { editShowAltitude = !editShowAltitude }
-                    CompactToggleChip("方位", editShowAzimuth, Modifier.weight(1f)) { editShowAzimuth = !editShowAzimuth }
-                    CompactToggleChip("标签", editShowCoordTag, Modifier.weight(1f)) { editShowCoordTag = !editShowCoordTag }
-                    CompactToggleChip("精度", editShowAccuracy, Modifier.weight(1f)) { editShowAccuracy = !editShowAccuracy }
-                }
-                if (editTemplate == 0) {
-                    CompactToggleChip(
-                        label = if (editShowBottomScrim) "底部托底暗影：开" else "底部托底暗影：关",
-                        selected = editShowBottomScrim,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { editShowBottomScrim = !editShowBottomScrim }
-                }
-                if (editTemplate in listOf(1, 2)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        CompactToggleChip("高德小图", editShowMiniMap, Modifier.weight(1f)) { editShowMiniMap = !editShowMiniMap }
-                        CompactToggleChip(
-                            label = if (editMiniMapPos == 0) "小图: 卡片内" else "小图: 左上角",
-                            selected = editShowMiniMap,
-                            enabled = editShowMiniMap,
-                            modifier = Modifier.weight(1f)
-                        ) { editMiniMapPos = if (editMiniMapPos == 0) 1 else 0 }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    CompactToggleChip("地址", editShowAddr, Modifier.weight(1f)) { editShowAddr = !editShowAddr }
-                    CompactToggleChip("备注", editShowNote, Modifier.weight(1f)) { editShowNote = !editShowNote }
-                    if (editTemplate in listOf(1, 2, 4)) {
-                        CompactToggleChip("靠右下", editBottomRight, Modifier.weight(1f)) { editBottomRight = !editBottomRight }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = editLat,
+                                onValueChange = { editLat = it; validationError = null },
+                                label = { Text("高德纬度 GCJ-02") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = editLon,
+                                onValueChange = { editLon = it; validationError = null },
+                                label = { Text("高德经度 GCJ-02") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                editLat = String.format(Locale.US, "%.6f", target.config.origGcjLat)
+                                editLon = String.format(Locale.US, "%.6f", target.config.origGcjLon)
+                                validationError = null
+                            },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                        ) {
+                            Text(
+                                "恢复拍摄原始坐标 (${String.format(Locale.US, "%.6f, %.6f", target.config.origGcjLat, target.config.origGcjLon)})",
+                                color = Color(0xFF38BDF8),
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedTextField(
+                                value = editAltitude,
+                                onValueChange = { editAltitude = it },
+                                label = { Text("海拔(m)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = editAzimuthDeg,
+                                onValueChange = { editAzimuthDeg = it },
+                                label = { Text("方位角(°)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = editAccuracy,
+                                onValueChange = { editAccuracy = it },
+                                label = { Text("精度(±m)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }

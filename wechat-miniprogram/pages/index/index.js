@@ -78,7 +78,10 @@ const TEMPLATE_CATALOG = [
   { id: 1, name: '巡检卡片', shortName: '卡片', category: 'work', tag: '推荐', keywords: '工程巡检卡片现场外业记录' },
   { id: 2, name: '网格测绘', shortName: '网格', category: 'gis', tag: '测绘', keywords: '经纬网格测绘坐标定桩GIS' },
   { id: 3, name: '胶片底栏', shortName: '胶片', category: 'daily', tag: '极简', keywords: '极简胶片底栏风景通透打卡' },
-  { id: 4, name: '标准台账', shortName: '台账', category: 'work', tag: '台账', keywords: '外业标准台账清单验收记录' }
+  { id: 4, name: '标准台账', shortName: '台账', category: 'work', tag: '台账', keywords: '外业标准台账清单验收记录' },
+  { id: 5, name: '工地打卡', shortName: '打卡', category: 'work', tag: '考勤', keywords: '工地考勤打卡签到施工管理' },
+  { id: 6, name: '执法取证', shortName: '取证', category: 'gis', tag: '专业', keywords: '执法取证存证审计公证核验' },
+  { id: 7, name: '极简角标', shortName: '角标', category: 'daily', tag: '风景', keywords: '极简角落日志风景建筑摄影' }
 ];
 
 const WM_FIELD_TITLES = {
@@ -125,6 +128,10 @@ Page({
     aspectMode: 'full',
     vf34WidthPx: 0,
     vf34HeightPx: 0,
+    stageWidthPx: 0,
+    stageHeightPx: 0,
+    deviceOrientation: 0, // 0=竖屏, 270=左横(逆时针90°), 90=右横(顺时针90°)
+    landscapeMode: 'auto', // 'auto' | '270' | '0'
     devicePosition: 'back',
     flashMode: 'off',
     flashLabel: '关',
@@ -146,8 +153,8 @@ Page({
     styleTemplate: 0,
     noWatermark: false,
     showBottomScrim: false,
-    tplNames: ['大字时间', '巡检卡片', '网格测绘', '胶片底栏', '标准台账'],
-    tplShortNames: ['大字', '卡片', '网格', '胶片', '台账'],
+    tplNames: ['大字时间', '巡检卡片', '网格测绘', '胶片底栏', '标准台账', '工地打卡', '执法取证', '极简角标'],
+    tplShortNames: ['大字', '卡片', '网格', '胶片', '台账', '打卡', '取证', '角标'],
     tplCards: TEMPLATE_CATALOG,
     filteredTplCards: TEMPLATE_CATALOG,
     customPresets: [],
@@ -328,6 +335,7 @@ Page({
     if (getOfflinePendingCount() > 0) {
       this.triggerOfflineReconcile(true);
     }
+    this.startAccelerometerTracking();
   },
 
   onShow() {
@@ -351,6 +359,7 @@ Page({
       if (!this._locationDenied && !this.locRefreshTimer) {
         this.startContinuousLocationTracking();
       }
+      this.startAccelerometerTracking();
     }
 
     if (this._isFirstShow) {
@@ -371,8 +380,10 @@ Page({
       try {
         const q = wx.createSelectorQuery();
         q.select('.viewfinder-wrap').boundingClientRect();
+        q.select('.viewfinder-stage').boundingClientRect();
         q.exec(res => {
           const rect = res && res[0];
+          const stRect = res && res[1];
           if (!rect || !rect.width || !rect.height) return;
           const maxW = Math.max(200, Math.round(rect.width - 14));
           const maxH = Math.max(240, Math.round(rect.height - 6));
@@ -382,12 +393,88 @@ Page({
             w34 = maxW;
             h34 = Math.round((w34 * 4) / 3);
           }
-          this.setData({ vf34WidthPx: w34, vf34HeightPx: h34 });
+          const activeW = this.data.aspectMode === '3:4' ? w34 : Math.round(stRect && stRect.width ? stRect.width : rect.width);
+          const activeH = this.data.aspectMode === '3:4' ? h34 : Math.round(stRect && stRect.height ? stRect.height : rect.height);
+          this.setData({
+            vf34WidthPx: w34,
+            vf34HeightPx: h34,
+            stageWidthPx: activeW,
+            stageHeightPx: activeH
+          });
         });
       } catch (e) {}
     };
     if (typeof wx.nextTick === 'function') wx.nextTick(run);
     else setTimeout(run, 50);
+  },
+
+  startAccelerometerTracking() {
+    if (this.data.landscapeMode === '270') {
+      if (this.data.deviceOrientation !== 270) this.setData({ deviceOrientation: 270 });
+      return;
+    }
+    if (this.data.landscapeMode === '0') {
+      if (this.data.deviceOrientation !== 0) this.setData({ deviceOrientation: 0 });
+      return;
+    }
+    if (this._accelRunning) return;
+    try {
+      if (!this._accelBound && typeof wx.onAccelerometerChange === 'function') {
+        this._accelBound = true;
+        this._lastAccelTs = 0;
+        wx.onAccelerometerChange(res => {
+          if (!this.data.pageActive || this.data.landscapeMode !== 'auto') return;
+          const now = Date.now();
+          if (now - this._lastAccelTs < 320) return;
+          this._lastAccelTs = now;
+          const ax = Number(res.x) || 0;
+          const ay = Number(res.y) || 0;
+          const cur = this.data.deviceOrientation;
+          let next = cur;
+          if (cur === 0) {
+            if (ax < -0.68 && Math.abs(ay) < 0.48) next = 270;
+            else if (ax > 0.68 && Math.abs(ay) < 0.48) next = 90;
+          } else {
+            if (ay < -0.58 || Math.abs(ax) < 0.36) next = 0;
+            else if (cur === 270 && ax > 0.68 && Math.abs(ay) < 0.48) next = 90;
+            else if (cur === 90 && ax < -0.68 && Math.abs(ay) < 0.48) next = 270;
+          }
+          if (next !== cur) {
+            this.setData({ deviceOrientation: next });
+          }
+        });
+      }
+      if (typeof wx.startAccelerometer === 'function') {
+        wx.startAccelerometer({ interval: 'normal' });
+        this._accelRunning = true;
+      }
+    } catch (e) {}
+  },
+
+  stopAccelerometerTracking() {
+    if (!this._accelRunning) return;
+    try {
+      if (typeof wx.stopAccelerometer === 'function') {
+        wx.stopAccelerometer();
+      }
+    } catch (e) {}
+    this._accelRunning = false;
+  },
+
+  selectLandscapeMode(e) {
+    const mode = e.currentTarget.dataset.mode || 'auto';
+    if (mode === '270') {
+      this.stopAccelerometerTracking();
+      this.setData({ landscapeMode: mode, deviceOrientation: 270 }, () => this.persistUserConfig());
+    } else if (mode === '0') {
+      this.stopAccelerometerTracking();
+      this.setData({ landscapeMode: mode, deviceOrientation: 0 }, () => this.persistUserConfig());
+    } else {
+      this.setData({ landscapeMode: 'auto' }, () => {
+        this.startAccelerometerTracking();
+        this.persistUserConfig();
+      });
+    }
   },
 
   onHide() {
@@ -396,6 +483,7 @@ Page({
     this.setData({ pageActive: false });
     this.stopLocationPolling();
     this.stopCompassTracking();
+    this.stopAccelerometerTracking();
   },
 
   onUnload() {
@@ -404,6 +492,7 @@ Page({
     this.stopModalClockTicker();
     this.stopLocationPolling();
     this.stopCompassTracking();
+    this.stopAccelerometerTracking();
     if (this._countdownTimer) clearInterval(this._countdownTimer);
     if (this._bootFallbackTimer) clearTimeout(this._bootFallbackTimer);
     if (this._focusTimer) clearTimeout(this._focusTimer);
@@ -594,6 +683,8 @@ Page({
 
       patch.styleTemplate = tpl;
       patch.aspectMode = savedCfg.aspectMode === '3:4' ? '3:4' : 'full';
+      patch.landscapeMode = savedCfg.landscapeMode === '270' || savedCfg.landscapeMode === '0' ? savedCfg.landscapeMode : 'auto';
+      patch.deviceOrientation = patch.landscapeMode === '270' ? 270 : 0;
       patch.noWatermark = Boolean(savedCfg.noWatermark);
       patch.templateStyles = normalizedStyles;
       patch.customPresets = presets;
@@ -668,6 +759,7 @@ Page({
     saveUserConfig({
       styleTemplate: this.data.styleTemplate,
       aspectMode: this.data.aspectMode,
+      landscapeMode: this.data.landscapeMode || 'auto',
       noWatermark: this.data.noWatermark,
       cardTheme: this.data.cardTheme,
       templateStyles: nextStyles,
@@ -1411,9 +1503,8 @@ Page({
   toggleAspectMode() {
     const nextMode = this.data.aspectMode === '3:4' ? 'full' : '3:4';
     this.setData({ aspectMode: nextMode }, () => {
-      if (nextMode === '3:4') {
-        this.measureViewfinderStage();
-      }
+      this.measureViewfinderStage();
+      setTimeout(() => this.measureViewfinderStage(), 220);
       this.persistUserConfig();
       wx.showToast({
         title: nextMode === '3:4' ? '已切换 3:4 构图取景' : '已切换全屏取景',
@@ -1645,6 +1736,7 @@ Page({
           styleTemplate: this.data.styleTemplate,
           cardTheme: this.data.cardTheme || 'dark',
           aspectMode: this.data.aspectMode || 'full',
+          captureOrientDeg: this.data.deviceOrientation || 0,
           noWatermark: Boolean(this.data.noWatermark),
           showBottomScrim: this.data.showBottomScrim,
           customTitle: this.data.customTitle,
@@ -2592,7 +2684,7 @@ Page({
     const extra = `&ntp=${ntpFlag}${note ? `&note=${note}` : ''}${sig ? `&sig=${sig}` : ''}`;
     if (!lat && !lon) {
       return {
-        title: '极速高德水印相机 v2.5',
+        title: '极速高德水印相机 v2.5.1',
         path: '/pages/index/index'
       };
     }

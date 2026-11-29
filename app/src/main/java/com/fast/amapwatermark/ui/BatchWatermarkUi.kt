@@ -3,6 +3,7 @@ package com.fast.amapwatermark.ui
 import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -21,6 +23,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -41,10 +44,19 @@ data class BatchProgressState(
 @Composable
 fun BatchWatermarkConfigDialog(
     selectedCount: Int,
+    firstUri: Uri? = null,
     currentLoc: LocationSnapshot,
+    initialTemplate: Int = 0,
+    initialCardTheme: String = "dark",
+    templateBase: WatermarkConfig = WatermarkConfig(),
+    locationManager: FastLocationManager? = null,
     onDismiss: () -> Unit,
     onConfirm: (BatchWatermarkOptions) -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var selTemplate by remember { mutableStateOf(initialTemplate) }
+    var selTheme by remember { mutableStateOf(initialCardTheme) }
     var timeStrategy by remember { mutableStateOf(BatchTimeStrategy.PREFER_EXIF) }
     var missingGpsStrategy by remember {
         mutableStateOf(
@@ -66,6 +78,42 @@ fun BatchWatermarkConfigDialog(
         mutableStateOf(if (currentLoc.hasValidCoordinates()) currentLoc.shortPoi else "")
     }
     var validationError by remember { mutableStateOf<String?>(null) }
+    var previewBmp by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var isPreviewLoading by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            previewBmp?.let { if (!it.isRecycled) it.recycle() }
+        }
+    }
+
+    fun buildOptionsSnapshot(): BatchWatermarkOptions? {
+        return if (missingGpsStrategy == BatchMissingGpsStrategy.USE_MANUAL_COORDS) {
+            val lat = manualLat.trim().toDoubleOrNull()
+            val lon = manualLon.trim().toDoubleOrNull()
+            if (lat == null || lon == null || lat !in -90.0..90.0 || lon !in -180.0..180.0) {
+                validationError = "请输入有效的高德经纬度（纬度 -90~90，经度 -180~180）"
+                null
+            } else {
+                BatchWatermarkOptions(
+                    timeStrategy = timeStrategy,
+                    missingGpsStrategy = missingGpsStrategy,
+                    manualGcjLat = lat,
+                    manualGcjLon = lon,
+                    manualPoi = manualPoi.trim(),
+                    overrideStyleTemplate = selTemplate,
+                    overrideCardTheme = selTheme
+                )
+            }
+        } else {
+            BatchWatermarkOptions(
+                timeStrategy = timeStrategy,
+                missingGpsStrategy = missingGpsStrategy,
+                overrideStyleTemplate = selTemplate,
+                overrideCardTheme = selTheme
+            )
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -82,10 +130,27 @@ fun BatchWatermarkConfigDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    "将按当前水印模板与配色，串行低内存逐张渲染并存入系统相册 DCIM/Camera；同片区 100m 网格自动复用逆地理缓存。",
+                    "将按所选模板与质感主题，串行低内存逐张渲染并存入系统相册 DCIM/Camera；支持处理前「预览首图」。",
                     color = Color(0xFF94A3B8),
                     fontSize = 12.sp
                 )
+
+                Text("水印模板 (8款)", color = Color(0xFF38BDF8), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    WatermarkRenderer.STYLE_SHORT_NAMES.forEachIndexed { idx, sName ->
+                        CompactToggleChip(sName, selTemplate == idx) { selTemplate = idx }
+                    }
+                }
+
+                Text("质感主题", color = Color(0xFF38BDF8), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    CompactToggleChip("经典深色", selTheme == "dark", Modifier.weight(1f)) { selTheme = "dark" }
+                    CompactToggleChip("清透浅白", selTheme == "light", Modifier.weight(1f)) { selTheme = "light" }
+                    CompactToggleChip("无框净字", selTheme == "clean", Modifier.weight(1f)) { selTheme = "clean" }
+                }
 
                 Text("时间策略", color = Color(0xFF38BDF8), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -157,34 +222,77 @@ fun BatchWatermarkConfigDialog(
                 validationError?.let { err ->
                     Text(err, color = Color(0xFFF87171), fontSize = 11.5.sp)
                 }
+
+                if (firstUri != null) {
+                    OutlinedButton(
+                        enabled = !isPreviewLoading,
+                        onClick = {
+                            val opts = buildOptionsSnapshot() ?: return@OutlinedButton
+                            isPreviewLoading = true
+                            scope.launch {
+                                val bmp = withContext(Dispatchers.IO) {
+                                    try {
+                                        val exifRot = context.contentResolver.openInputStream(firstUri)?.use { s ->
+                                            val ex = androidx.exifinterface.media.ExifInterface(s)
+                                            when (ex.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL)) {
+                                                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                                                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                                                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                                                else -> 0
+                                            }
+                                        } ?: 0
+                                        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                        context.contentResolver.openInputStream(firstUri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+                                        var sample = 1
+                                        while (kotlin.math.max(bounds.outWidth, bounds.outHeight) / sample > 1080) sample *= 2
+                                        val decOpts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                                        val raw = context.contentResolver.openInputStream(firstUri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, decOpts) }
+                                            ?: return@withContext null
+                                        val upright = WatermarkRenderer.rotateBitmapIfNeeded(raw, exifRot)
+                                        if (upright !== raw && !raw.isRecycled) raw.recycle()
+                                        val trustedNow = java.util.Date(currentLoc.trustedCurrentTimeMillis())
+                                        val (hm, dw, ts) = WatermarkConfig.currentTimeStrings(trustedNow)
+                                        val exifCoords = WatermarkRenderer.extractExifCoordsFromUri(context, firstUri)
+                                        val cfg = templateBase.copy(
+                                            noWatermark = false,
+                                            styleTemplate = selTemplate,
+                                            cardTheme = selTheme,
+                                            gcjLat = exifCoords?.second?.lat ?: (if (opts.missingGpsStrategy == BatchMissingGpsStrategy.USE_MANUAL_COORDS) (opts.manualGcjLat ?: 0.0) else currentLoc.gcjLat),
+                                            gcjLon = exifCoords?.second?.lon ?: (if (opts.missingGpsStrategy == BatchMissingGpsStrategy.USE_MANUAL_COORDS) (opts.manualGcjLon ?: 0.0) else currentLoc.gcjLon),
+                                            wgsLat = exifCoords?.first?.lat ?: currentLoc.wgsLat,
+                                            wgsLon = exifCoords?.first?.lon ?: currentLoc.wgsLon,
+                                            showCoords = opts.missingGpsStrategy != BatchMissingGpsStrategy.HIDE_COORDS || exifCoords != null,
+                                            shortPoi = if (opts.manualPoi.isNotBlank()) opts.manualPoi else currentLoc.shortPoi,
+                                            timeHm = hm,
+                                            dateWeek = dw,
+                                            timestamp = ts
+                                        )
+                                        WatermarkRenderer.renderWatermarkedBitmap(upright, cfg).also {
+                                            if (!upright.isRecycled) upright.recycle()
+                                        }
+                                    } catch (_: Exception) {
+                                        null
+                                    }
+                                }
+                                previewBmp?.let { if (!it.isRecycled) it.recycle() }
+                                previewBmp = bmp
+                                isPreviewLoading = false
+                                if (bmp == null) {
+                                    android.widget.Toast.makeText(context, "首图预览生成失败", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (isPreviewLoading) "正在渲染首图预览..." else "预览首图水印效果", color = Color(0xFF38BDF8), fontSize = 12.sp)
+                    }
+                }
             }
         },
         confirmButton = {
             Button(onClick = {
-                if (missingGpsStrategy == BatchMissingGpsStrategy.USE_MANUAL_COORDS) {
-                    val lat = manualLat.trim().toDoubleOrNull()
-                    val lon = manualLon.trim().toDoubleOrNull()
-                    if (lat == null || lon == null || lat !in -90.0..90.0 || lon !in -180.0..180.0) {
-                        validationError = "请输入有效的高德经纬度（纬度 -90~90，经度 -180~180）"
-                        return@Button
-                    }
-                    onConfirm(
-                        BatchWatermarkOptions(
-                            timeStrategy = timeStrategy,
-                            missingGpsStrategy = missingGpsStrategy,
-                            manualGcjLat = lat,
-                            manualGcjLon = lon,
-                            manualPoi = manualPoi.trim()
-                        )
-                    )
-                } else {
-                    onConfirm(
-                        BatchWatermarkOptions(
-                            timeStrategy = timeStrategy,
-                            missingGpsStrategy = missingGpsStrategy
-                        )
-                    )
-                }
+                val opts = buildOptionsSnapshot() ?: return@Button
+                onConfirm(opts)
             }) {
                 Text("开始批量处理")
             }
@@ -193,6 +301,27 @@ fun BatchWatermarkConfigDialog(
             TextButton(onClick = onDismiss) { Text("取消") }
         }
     )
+
+    previewBmp?.let { bmp ->
+        AlertDialog(
+            onDismissRequest = { previewBmp = null },
+            containerColor = Color.Black,
+            title = { Text("首图水印效果预览", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                if (!bmp.isRecycled) {
+                    androidx.compose.foundation.Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "首图预览",
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = { previewBmp = null }) { Text("关闭预览") }
+            }
+        )
+    }
 }
 
 /**
@@ -291,6 +420,11 @@ suspend fun runBatchWatermarkPipeline(
     onItemCreated: (PhotoEntry) -> Unit
 ) {
     val serialDispatcher = Dispatchers.IO.limitedParallelism(1)
+    val effectiveTemplateBase = templateBase.copy(
+        noWatermark = false,
+        styleTemplate = options.overrideStyleTemplate ?: templateBase.styleTemplate,
+        cardTheme = options.overrideCardTheme ?: templateBase.cardTheme
+    )
     val total = uris.size
     var processed = 0
     var succeeded = 0
@@ -349,7 +483,7 @@ suspend fun runBatchWatermarkPipeline(
                     uri = uri,
                     fallbackLoc = fallbackLoc,
                     defaultSys = defaultCoordSystem,
-                    templateBase = templateBase,
+                    templateBase = effectiveTemplateBase,
                     batchOptions = options,
                     resolvedPoiAddress = resolvedPoiAddr
                 )

@@ -1,6 +1,8 @@
 package com.fast.amapwatermark
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -73,6 +75,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,6 +90,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.util.Date
 import java.util.Locale
@@ -242,8 +247,11 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
     var exposureIndex by remember { mutableStateOf(0) }
     var exposureRange by remember { mutableStateOf(-4..4) }
 
-    // Persisted Watermark configuration (v9.0.0: zero filter state, showBottomScrim default false, asyncOptimal default false)
-    var styleTemplate by remember { mutableStateOf(prefs.getInt("styleTemplate", 0)) }
+    // Persisted Watermark configuration (v2.5.1: 8 styles, 3 themes, noWatermark, aspectMode, presets, customPois)
+    var styleTemplate by remember { mutableStateOf(prefs.getInt("styleTemplate", 0).coerceIn(0, WatermarkRenderer.STYLE_NAMES.lastIndex)) }
+    var cardTheme by remember { mutableStateOf(prefs.getString("cardTheme", "dark") ?: "dark") }
+    var noWatermark by remember { mutableStateOf(prefs.getBoolean("noWatermark", false)) }
+    var aspectMode by remember { mutableStateOf(prefs.getString("aspectMode", "full") ?: "full") }
     var customTitle by remember { mutableStateOf(prefs.getString("customTitle", "现场点位核验") ?: "现场点位核验") }
     var coordSystem by remember { mutableStateOf(prefs.getString("coordSystem", "WGS-84") ?: "WGS-84") }
     var useDms by remember { mutableStateOf(prefs.getBoolean("useDms", false)) }
@@ -273,15 +281,96 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
     var keepCleanOriginal by remember { mutableStateOf(prefs.getBoolean("keepCleanOriginal", false)) }
     var showGridLines by remember { mutableStateOf(prefs.getBoolean("showGridLines", false)) }
 
+    var customPois by remember {
+        mutableStateOf(
+            try {
+                val arr = JSONArray(prefs.getString("customPois", "[]") ?: "[]")
+                (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        )
+    }
+    var customPresets by remember {
+        mutableStateOf(WatermarkRenderer.presetsFromJson(prefs.getString("customPresets", "")))
+    }
+    var templateStyles by remember {
+        mutableStateOf(
+            try {
+                val obj = JSONObject(prefs.getString("templateStylesJson", "{}") ?: "{}")
+                val map = mutableMapOf<Int, JSONObject>()
+                obj.keys().forEach { k ->
+                    val idx = k.toIntOrNull()
+                    val v = obj.optJSONObject(k)
+                    if (idx != null && v != null) map[idx] = v
+                }
+                map.toMap()
+            } catch (_: Exception) {
+                emptyMap()
+            }
+        )
+    }
+
     var templateSwitchBanner by remember { mutableStateOf<String?>(null) }
     var templateBannerTrigger by remember { mutableStateOf(0) }
+
+    fun snapshotCurrentTemplateStyleJson(): JSONObject = JSONObject().apply {
+        put("cardTheme", cardTheme)
+        put("bgAlpha", bgAlpha)
+        put("accentColorIndex", accentColorIndex)
+        put("fontScale", fontScale.toDouble())
+        put("bottomRight", bottomRight)
+        put("showBottomScrim", showBottomScrim)
+    }
 
     fun switchWatermarkTemplate(newIndex: Int) {
         val total = WatermarkRenderer.STYLE_NAMES.size
         val normalized = ((newIndex % total) + total) % total
+        val nextMap = templateStyles.toMutableMap()
+        nextMap[styleTemplate] = snapshotCurrentTemplateStyleJson()
+        templateStyles = nextMap
         styleTemplate = normalized
+        noWatermark = false
+        val saved = nextMap[normalized]
+        if (saved != null) {
+            cardTheme = saved.optString("cardTheme", "dark").let { if (it == "light" || it == "clean") it else "dark" }
+            bgAlpha = saved.optInt("bgAlpha", 185)
+            accentColorIndex = saved.optInt("accentColorIndex", 0).coerceIn(0, 3)
+            fontScale = saved.optDouble("fontScale", 1.0).toFloat().coerceIn(0.85f, 1.15f)
+            bottomRight = saved.optBoolean("bottomRight", false)
+            showBottomScrim = saved.optBoolean("showBottomScrim", false)
+        } else {
+            cardTheme = "dark"
+        }
         templateSwitchBanner = "模板 ${normalized + 1}/$total · ${WatermarkRenderer.STYLE_NAMES[normalized]}"
         templateBannerTrigger++
+    }
+
+    fun applyPresetEntry(p: WatermarkRenderer.WatermarkPresetEntry) {
+        switchWatermarkTemplate(p.styleTemplate)
+        cardTheme = p.cardTheme
+        bgAlpha = p.bgAlpha
+        accentColorIndex = p.accentColorIndex.coerceIn(0, 3)
+        fontScale = p.fontScale.coerceIn(0.85f, 1.15f)
+        bottomRight = p.bottomRight
+        showBottomScrim = p.showBottomScrim
+        customTitle = p.customTitle
+        coordSystem = p.coordSystem
+        useDms = p.useDms
+        showTime = p.showTime
+        showLocation = p.showLocation
+        showCoords = p.showCoords
+        showCoordTag = p.showCoordTag
+        showAccuracy = p.showAccuracy
+        showAddress = p.showAddress
+        showNote = p.showNote
+        showAltitude = p.showAltitude
+        showAzimuth = p.showAzimuth
+        showQrCode = p.showQrCode
+        if (!antiTamperMode) {
+            customNote = p.note
+        }
+        noWatermark = false
     }
 
     LaunchedEffect(templateBannerTrigger) {
@@ -292,16 +381,23 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
     }
 
     LaunchedEffect(
-        captureMode, styleTemplate, customTitle, coordSystem, useDms, customNote,
+        captureMode, styleTemplate, cardTheme, noWatermark, aspectMode, customTitle, coordSystem, useDms, customNote,
         fontScale, accentColorIndex, bgAlpha, showTime, showLocation,
         showCoords, showCoordTag, showAccuracy, showAltitude, showAzimuth,
         showQrCode, showAddress, showNote, showMiniMap, miniMapPosition, showBottomScrim,
-        antiTamperMode, bottomRight, asyncOptimal, accuracyThreshold, keepCleanOriginal, showGridLines
+        antiTamperMode, bottomRight, asyncOptimal, accuracyThreshold, keepCleanOriginal, showGridLines,
+        customPois, customPresets, templateStyles
     ) {
         delay(250L)
+        val tsObj = JSONObject()
+        templateStyles.forEach { (k, v) -> tsObj.put(k.toString(), v) }
+        val poiArr = JSONArray().apply { customPois.forEach { put(it) } }
         prefs.edit()
             .putInt("captureMode", captureMode)
             .putInt("styleTemplate", styleTemplate)
+            .putString("cardTheme", cardTheme)
+            .putBoolean("noWatermark", noWatermark)
+            .putString("aspectMode", aspectMode)
             .putString("customTitle", customTitle)
             .putString("coordSystem", coordSystem)
             .putBoolean("useDms", useDms)
@@ -328,20 +424,27 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
             .putInt("accuracyThreshold", accuracyThreshold)
             .putBoolean("keepCleanOriginal", keepCleanOriginal)
             .putBoolean("showGridLines", showGridLines)
+            .putString("customPois", poiArr.toString())
+            .putString("customPresets", WatermarkRenderer.presetsToJson(customPresets))
+            .putString("templateStylesJson", tsObj.toString())
             .apply()
     }
 
     // Dialog / Screen States
     var showLocationSheet by remember { mutableStateOf(false) }
     var showWatermarkSheet by remember { mutableStateOf(false) }
+    var wmSheetView by remember { mutableStateOf("picker") } // "picker" | "editor"
+    var wmPickerTab by remember { mutableStateOf("all") }    // "all" | "presets"
+    var wmCategory by remember { mutableStateOf("all") }     // "all" | "daily" | "work" | "gis"
+    var wmSearchQuery by remember { mutableStateOf("") }
     var watermarkSheetTab by remember { mutableStateOf(0) }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
+    var showPresetNameDialog by remember { mutableStateOf(false) }
+    var showImportTokenDialog by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showGalleryScreen by remember { mutableStateOf(false) }
     var editingPhoto by remember { mutableStateOf<PhotoEntry?>(null) }
     var pendingDeletePhotos by remember { mutableStateOf<List<PhotoEntry>>(emptyList()) }
-    var showVerifyDialog by remember { mutableStateOf(false) }
-    var verifyPayload by remember { mutableStateOf<QrCodeGenerator.VerifiedLocationPayload?>(null) }
     var justCapturedPhoto by remember { mutableStateOf<PhotoEntry?>(null) }
 
     // Batch Watermark States
@@ -355,6 +458,8 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
     fun buildCurrentTemplateBaseConfig(): WatermarkConfig {
         return WatermarkConfig(
             styleTemplate = styleTemplate,
+            cardTheme = cardTheme,
+            noWatermark = noWatermark,
             customTitle = customTitle,
             coordSystem = coordSystem,
             useDms = useDms,
@@ -403,6 +508,24 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
                 }
             } else {
                 Toast.makeText(context, "导出台账 CSV 失败", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun exportAndShareCollage(targetList: List<PhotoEntry>) {
+        if (targetList.isEmpty()) {
+            Toast.makeText(context, "暂无可生成汇报长图的照片", Toast.LENGTH_SHORT).show()
+            return
+        }
+        scope.launch {
+            Toast.makeText(context, "正在生成 ${targetList.take(9).size} 张汇报拼接长图...", Toast.LENGTH_SHORT).show()
+            val savedUri = withContext(Dispatchers.IO) {
+                WatermarkRenderer.exportCollageReportToGallery(context, targetList)
+            }
+            if (savedUri.isNotBlank()) {
+                Toast.makeText(context, "汇报长图已保存到系统相册！", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(context, "生成汇报长图失败", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -696,12 +819,20 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
                 val effectiveNote = if (antiTamperMode) "" else customNote
 
                 val savedEntry = withContext(Dispatchers.IO) {
-                    val imgHash = if (antiTamperMode && (activeGcjLat != 0.0 || activeGcjLon != 0.0)) {
-                        QrCodeGenerator.computeImagePerceptualHash(uprightCleanBmp)
+                    val workingBmp = WatermarkRenderer.cropBitmapForAspect(uprightCleanBmp, aspectMode).also { cropped ->
+                        if (cropped !== uprightCleanBmp && !uprightCleanBmp.isRecycled) {
+                            uprightCleanBmp.recycle()
+                        }
+                    }
+                    val activeAntiTamper = !noWatermark && antiTamperMode && (activeGcjLat != 0.0 || activeGcjLon != 0.0)
+                    val imgHash = if (activeAntiTamper) {
+                        QrCodeGenerator.computeImagePerceptualHash(workingBmp)
                     } else ""
 
                     val snapshotCfg = WatermarkConfig(
                         styleTemplate = styleTemplate,
+                        cardTheme = cardTheme,
+                        noWatermark = noWatermark,
                         customTitle = customTitle,
                         coordSystem = coordSystem,
                         useDms = useDms,
@@ -734,10 +865,10 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
                         showMiniMap = showMiniMap,
                         miniMapPosition = miniMapPosition,
                         showBottomScrim = showBottomScrim,
-                        antiTamperMode = antiTamperMode && (activeGcjLat != 0.0 || activeGcjLon != 0.0),
+                        antiTamperMode = activeAntiTamper,
                         ntpSynced = finalLoc.ntpSynced,
                         imageHash = imgHash,
-                        antiTamperHash = if (antiTamperMode && (activeGcjLat != 0.0 || activeGcjLon != 0.0)) {
+                        antiTamperHash = if (activeAntiTamper) {
                             QrCodeGenerator.computeAntiTamperHash(activeGcjLat, activeGcjLon, fullTs, finalLoc.shortPoi, effectiveNote, imgHash)
                         } else "",
                         bottomRight = bottomRight,
@@ -749,11 +880,12 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
                     try {
                         WatermarkRenderer.saveNewPhotoEntry(
                             context = context,
-                            cleanBitmap = uprightCleanBmp,
+                            cleanBitmap = workingBmp,
                             cfg = snapshotCfg,
                             alsoExportOriginal = keepCleanOriginal
                         )
                     } finally {
+                        if (!workingBmp.isRecycled) workingBmp.recycle()
                         if (!uprightCleanBmp.isRecycled) uprightCleanBmp.recycle()
                     }
                 }
@@ -772,10 +904,10 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
         }
     }
 
-    DisposableEffect(showGalleryScreen, showLocationSheet, showWatermarkSheet, showSettingsSheet, showVerifyDialog, editingPhoto) {
+    DisposableEffect(showGalleryScreen, showLocationSheet, showWatermarkSheet, showSettingsSheet, editingPhoto) {
         val activity = context as? MainActivity
         activity?.volumeShutterAction = {
-            val onMainCamera = !showGalleryScreen && !showLocationSheet && !showWatermarkSheet && !showSettingsSheet && !showVerifyDialog && editingPhoto == null
+            val onMainCamera = !showGalleryScreen && !showLocationSheet && !showWatermarkSheet && !showSettingsSheet && editingPhoto == null
             if (onMainCamera) {
                 performCapture()
                 true
@@ -796,17 +928,14 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
             onBatchWatermarkUris = { uris -> pendingBatchUris = uris },
             onEditWatermark = { target ->
                 if (target.config.antiTamperMode) {
-                    Toast.makeText(context, "防篡改验真原片已由密码学签名锁定，禁止后期修改", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "防篡改锁定原片已由密码学签名锁定，禁止后期修改", Toast.LENGTH_LONG).show()
                 } else {
                     editingPhoto = target
                 }
             },
-            onVerifyPhoto = { payload ->
-                verifyPayload = payload
-                showVerifyDialog = true
-            },
             onRequestDeletePhotos = { targets -> pendingDeletePhotos = targets },
-            onExportCsvLedger = { list -> exportAndShareCsv(list) }
+            onExportCsvLedger = { list -> exportAndShareCsv(list) },
+            onExportCollageReport = { list -> exportAndShareCollage(list) }
         )
     } else {
         // ==================== MAIN CAMERA SCREEN ====================
@@ -931,35 +1060,31 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
                             }
 
                             CameraTopBarItem(
-                                label = "验真",
+                                label = if (aspectMode == "3:4") "3:4" else "全屏",
                                 rotationProvider = rotationProvider,
                                 onClick = {
-                                    // Always clear stale verifyPayload before opening fresh
-                                    verifyPayload = null
-                                    val latest = photos.firstOrNull()
-                                    if (latest != null) {
-                                        val c = latest.config
-                                        val exp = QrCodeGenerator.computeAntiTamperHash(c.gcjLat, c.gcjLon, c.timestamp, c.shortPoi, c.note, c.imageHash).take(12)
-                                        verifyPayload = QrCodeGenerator.VerifiedLocationPayload(
-                                            gcjLat = c.gcjLat,
-                                            gcjLon = c.gcjLon,
-                                            wgsLat = c.wgsLat,
-                                            wgsLon = c.wgsLon,
-                                            shortPoi = c.shortPoi,
-                                            timestamp = c.timestamp,
-                                            note = c.note,
-                                            imageHash = c.imageHash,
-                                            signature = c.antiTamperHash.take(12),
-                                            expectedSignature = exp,
-                                            ntpSynced = c.ntpSynced,
-                                            hasAntiTamper = c.antiTamperMode,
-                                            verified = c.isSignatureValid(),
-                                            sourceLabel = "本机最近实拍原片"
-                                        )
-                                    }
-                                    showVerifyDialog = true
+                                    aspectMode = if (aspectMode == "3:4") "full" else "3:4"
+                                    Toast.makeText(
+                                        context,
+                                        if (aspectMode == "3:4") "已切换为 3:4 标准工程画幅" else "已切换为全屏取景画幅",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                 }
-                            ) { ShieldVerifyVectorIcon() }
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .border(1.8.dp, if (aspectMode == "3:4") Color(0xFF38BDF8) else Color.White, RoundedCornerShape(4.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        if (aspectMode == "3:4") "3:4" else "满",
+                                        color = if (aspectMode == "3:4") Color(0xFF38BDF8) else Color.White,
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
 
                             CameraTopBarItem(
                                 label = if (captureMode == 1) "光学" else "极速",
@@ -1002,358 +1127,346 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
                 }
             }
 
-            // 2. CENTER LIVE VIEWFINDER AREA (Full-frame tap-to-focus restored; no 42dp accidental swipe)
+            // 2. CENTER LIVE VIEWFINDER AREA (Aspect-aware stage + right-side translucent zoom rail)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .background(Color(0xFF0A0E17))
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center
             ) {
-                if (hasCameraPermission) {
-                    AndroidView(
-                        factory = { ctx ->
-                            PreviewView(ctx).apply {
-                                layoutParams = ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                                scaleType = PreviewView.ScaleType.FILL_CENTER
-                                previewViewRef = this
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(maxZoomRatio) {
-                                // Pinch-to-zoom only (removed 42dp accidental horizontal template swipe)
-                                awaitEachGesture {
-                                    awaitFirstDown(requireUnconsumed = false)
-                                    do {
-                                        val event = awaitPointerEvent()
-                                        val activePointers = event.changes.count { it.pressed }
-                                        if (activePointers >= 2) {
-                                            val zoomChange = event.calculateZoom()
-                                            if (zoomChange != 1.0f && event.calculateCentroidSize(useCurrent = false) > 0f) {
-                                                val nextZoom = (zoomRatio * zoomChange).coerceIn(1.0f, maxZoomRatio)
-                                                zoomRatio = nextZoom
+                val stageModifier = if (aspectMode == "3:4") {
+                    Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(RoundedCornerShape(4.dp))
+                } else {
+                    Modifier.fillMaxSize()
+                }
+                Box(
+                    modifier = stageModifier.background(Color(0xFF0A0E17))
+                ) {
+                    if (hasCameraPermission) {
+                        AndroidView(
+                            factory = { ctx ->
+                                PreviewView(ctx).apply {
+                                    layoutParams = ViewGroup.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.MATCH_PARENT
+                                    )
+                                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                                    previewViewRef = this
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(maxZoomRatio) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(requireUnconsumed = false)
+                                        do {
+                                            val event = awaitPointerEvent()
+                                            val activePointers = event.changes.count { it.pressed }
+                                            if (activePointers >= 2) {
+                                                val zoomChange = event.calculateZoom()
+                                                if (zoomChange != 1.0f && event.calculateCentroidSize(useCurrent = false) > 0f) {
+                                                    val nextZoom = (zoomRatio * zoomChange).coerceIn(1.0f, maxZoomRatio)
+                                                    zoomRatio = nextZoom
+                                                    try {
+                                                        cameraRef?.cameraControl?.setZoomRatio(nextZoom)
+                                                    } catch (_: Exception) {}
+                                                }
+                                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                            }
+                                        } while (event.changes.any { it.pressed })
+                                    }
+                                }
+                                .pointerInput(maxZoomRatio) {
+                                    detectTapGestures(
+                                        onDoubleTap = {
+                                            val nextZoom = if (zoomRatio < 1.8f) 2.0f.coerceAtMost(maxZoomRatio) else 1.0f
+                                            zoomRatio = nextZoom
+                                            try {
+                                                cameraRef?.cameraControl?.setZoomRatio(nextZoom)
+                                            } catch (_: Exception) {}
+                                        },
+                                        onTap = { tapOffset ->
+                                            activeTopInlineMenu = 0
+                                            if (showWatermarkSheet) {
+                                                showWatermarkSheet = false
+                                                return@detectTapGestures
+                                            }
+                                            focusPoint = tapOffset
+                                            focusTriggerId++
+                                            val pv = previewViewRef
+                                            val cam = cameraRef
+                                            if (pv != null && cam != null) {
                                                 try {
-                                                    cameraRef?.cameraControl?.setZoomRatio(nextZoom)
+                                                    val pt = pv.meteringPointFactory.createPoint(tapOffset.x, tapOffset.y)
+                                                    val action = FocusMeteringAction.Builder(pt, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+                                                        .setAutoCancelDuration(3, TimeUnit.SECONDS)
+                                                        .build()
+                                                    cam.cameraControl.startFocusAndMetering(action)
                                                 } catch (_: Exception) {}
                                             }
-                                            event.changes.forEach { if (it.positionChanged()) it.consume() }
                                         }
-                                    } while (event.changes.any { it.pressed })
+                                    )
+                                }
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text("需要相机与定位权限以启用实景水印拍摄", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(onClick = {
+                                    permissionLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.CAMERA,
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                        )
+                                    )
+                                }) {
+                                    Text("申请权限")
+                                }
+                                OutlinedButton(onClick = {
+                                    try {
+                                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                            data = Uri.fromParts("package", context.packageName, null)
+                                        }
+                                        context.startActivity(intent)
+                                    } catch (_: Exception) {}
+                                }) {
+                                    Text("前往系统设置")
                                 }
                             }
-                            .pointerInput(maxZoomRatio) {
-                                detectTapGestures(
-                                    onDoubleTap = {
-                                        val nextZoom = if (zoomRatio < 1.8f) 2.0f.coerceAtMost(maxZoomRatio) else 1.0f
-                                        zoomRatio = nextZoom
-                                        try {
-                                            cameraRef?.cameraControl?.setZoomRatio(nextZoom)
-                                        } catch (_: Exception) {}
-                                    },
-                                    onTap = { tapOffset ->
-                                        activeTopInlineMenu = 0
-                                        if (showWatermarkSheet) {
-                                            showWatermarkSheet = false
-                                            return@detectTapGestures
-                                        }
-                                        // Full-frame tap-to-focus (removed bottom 25% accidental hotzone)
-                                        focusPoint = tapOffset
-                                        focusTriggerId++
-                                        val pv = previewViewRef
-                                        val cam = cameraRef
-                                        if (pv != null && cam != null) {
+                        }
+                    }
+
+                    if (showGridLines) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val w = size.width
+                            val h = size.height
+                            val gridColor = Color(0x40FFFFFF)
+                            val strokePx = 1.dp.toPx()
+                            drawLine(gridColor, Offset(w / 3f, 0f), Offset(w / 3f, h), strokeWidth = strokePx)
+                            drawLine(gridColor, Offset(w * 2f / 3f, 0f), Offset(w * 2f / 3f, h), strokeWidth = strokePx)
+                            drawLine(gridColor, Offset(0f, h / 3f), Offset(w, h / 3f), strokeWidth = strokePx)
+                            drawLine(gridColor, Offset(0f, h * 2f / 3f), Offset(w, h * 2f / 3f), strokeWidth = strokePx)
+                        }
+                    }
+
+                    // 100% WYSIWYG LIVE WATERMARK OVERLAY
+                    WysiwygLiveWatermarkCanvas(
+                        locationManager = locationManager,
+                        deviceOrientation = deviceOrientation,
+                        styleTemplate = styleTemplate,
+                        cardTheme = cardTheme,
+                        noWatermark = noWatermark,
+                        customTitle = customTitle,
+                        coordSystem = coordSystem,
+                        useDms = useDms,
+                        customNote = if (antiTamperMode) "" else customNote,
+                        showTime = showTime,
+                        showLocation = showLocation,
+                        showCoords = showCoords,
+                        showCoordTag = showCoordTag,
+                        showAccuracy = showAccuracy,
+                        showAltitude = showAltitude,
+                        showAzimuth = showAzimuth,
+                        showQrCode = showQrCode,
+                        showAddress = showAddress,
+                        showNote = showNote && !antiTamperMode,
+                        showMiniMap = showMiniMap,
+                        miniMapPosition = miniMapPosition,
+                        showBottomScrim = showBottomScrim,
+                        antiTamperMode = antiTamperMode,
+                        bottomRight = bottomRight,
+                        bgAlpha = bgAlpha,
+                        fontScale = fontScale,
+                        accentColorIndex = accentColorIndex
+                    )
+
+                    // Isolated GPS Status Pill
+                    GpsStatusPill(
+                        locationManager = locationManager,
+                        deviceOrientation = deviceOrientation,
+                        coordSystem = coordSystem,
+                        antiTamperMode = antiTamperMode,
+                        captureMode = captureMode,
+                        modifier = Modifier
+                            .align(if (deviceOrientation == 270) Alignment.TopEnd else Alignment.TopStart)
+                            .padding(12.dp),
+                        onClick = { showLocationSheet = true }
+                    )
+
+                    justCapturedPhoto?.let { latest ->
+                        if (latest.config.hasValidCoords()) {
+                            Row(
+                                modifier = Modifier
+                                    .align(if (deviceOrientation == 270) Alignment.BottomEnd else Alignment.TopEnd)
+                                    .padding(12.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(Color(0xEE2563EB))
+                                    .clickable {
+                                        AmapLauncher.jumpToAmapMarker(
+                                            context = context,
+                                            gcjLat = latest.config.gcjLat,
+                                            gcjLon = latest.config.gcjLon,
+                                            poiName = latest.config.shortPoi.ifBlank { latest.config.address }
+                                        )
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                RedPinVectorIcon(modifier = Modifier.size(14.dp))
+                                Text("已存DCIM · 跳高德 →", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = templateSwitchBanner != null,
+                        enter = fadeIn(tween(150)),
+                        exit = fadeOut(tween(250)),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 48.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .graphicsLayer { rotationZ = rotationProvider() }
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Color(0xD90F172A))
+                                .border(1.dp, Color(0xFF38BDF8), RoundedCornerShape(20.dp))
+                                .padding(horizontal = 16.dp, vertical = 7.dp)
+                        ) {
+                            Text(templateSwitchBanner ?: "", color = Color(0xFF38BDF8), fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    asyncSamplingBanner?.let { msg ->
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .graphicsLayer { rotationZ = rotationProvider() }
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Color(0xE6F59E0B))
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Text(msg, color = Color.Black, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    focusPoint?.let { pt ->
+                        val density = LocalDensity.current
+                        val boxSizeDp = 78.dp
+                        val boxPx = with(density) { boxSizeDp.toPx() }
+                        Box(
+                            modifier = Modifier
+                                .offset {
+                                    IntOffset(
+                                        (pt.x - boxPx / 2f).roundToInt(),
+                                        (pt.y - boxPx / 2f).roundToInt()
+                                    )
+                                }
+                                .graphicsLayer { rotationZ = rotationProvider() }
+                                .pointerInput(exposureRange) {
+                                    detectVerticalDragGestures { _, dragAmount ->
+                                        val step = if (dragAmount < -4f) 1 else if (dragAmount > 4f) -1 else 0
+                                        if (step != 0) {
+                                            val nextExp = (exposureIndex + step).coerceIn(exposureRange.first, exposureRange.last)
+                                            exposureIndex = nextExp
+                                            focusTriggerId++
                                             try {
-                                                val pt = pv.meteringPointFactory.createPoint(tapOffset.x, tapOffset.y)
-                                                val action = FocusMeteringAction.Builder(pt, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
-                                                    .setAutoCancelDuration(3, TimeUnit.SECONDS)
-                                                    .build()
-                                                cam.cameraControl.startFocusAndMetering(action)
+                                                cameraRef?.cameraControl?.setExposureCompensationIndex(nextExp)
                                             } catch (_: Exception) {}
                                         }
                                     }
-                                )
-                            }
-                    )
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text("需要相机与定位权限以启用实景水印拍摄", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(onClick = {
-                                permissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.CAMERA,
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    )
-                                )
-                            }) {
-                                Text("申请权限")
-                            }
-                            OutlinedButton(onClick = {
-                                try {
-                                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                        data = Uri.fromParts("package", context.packageName, null)
-                                    }
-                                    context.startActivity(intent)
-                                } catch (_: Exception) {}
-                            }) {
-                                Text("前往系统设置")
-                            }
-                        }
-                    }
-                }
-
-                if (showGridLines) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val w = size.width
-                        val h = size.height
-                        val gridColor = Color(0x40FFFFFF)
-                        val strokePx = 1.dp.toPx()
-                        drawLine(gridColor, Offset(w / 3f, 0f), Offset(w / 3f, h), strokeWidth = strokePx)
-                        drawLine(gridColor, Offset(w * 2f / 3f, 0f), Offset(w * 2f / 3f, h), strokeWidth = strokePx)
-                        drawLine(gridColor, Offset(0f, h / 3f), Offset(w, h / 3f), strokeWidth = strokePx)
-                        drawLine(gridColor, Offset(0f, h * 2f / 3f), Offset(w, h * 2f / 3f), strokeWidth = strokePx)
-                    }
-                }
-
-                // 100% WYSIWYG LIVE WATERMARK OVERLAY (isolated loc subscription to avoid root recomposition)
-                WysiwygLiveWatermarkCanvas(
-                    locationManager = locationManager,
-                    deviceOrientation = deviceOrientation,
-                    styleTemplate = styleTemplate,
-                    customTitle = customTitle,
-                    coordSystem = coordSystem,
-                    useDms = useDms,
-                    customNote = if (antiTamperMode) "" else customNote,
-                    showTime = showTime,
-                    showLocation = showLocation,
-                    showCoords = showCoords,
-                    showCoordTag = showCoordTag,
-                    showAccuracy = showAccuracy,
-                    showAltitude = showAltitude,
-                    showAzimuth = showAzimuth,
-                    showQrCode = showQrCode,
-                    showAddress = showAddress,
-                    showNote = showNote && !antiTamperMode,
-                    showMiniMap = showMiniMap,
-                    miniMapPosition = miniMapPosition,
-                    showBottomScrim = showBottomScrim,
-                    antiTamperMode = antiTamperMode,
-                    bottomRight = bottomRight,
-                    bgAlpha = bgAlpha,
-                    fontScale = fontScale,
-                    accentColorIndex = accentColorIndex
-                )
-
-                // Isolated GPS Status Pill (recomputes only this pill on GPS updates)
-                GpsStatusPill(
-                    locationManager = locationManager,
-                    deviceOrientation = deviceOrientation,
-                    coordSystem = coordSystem,
-                    antiTamperMode = antiTamperMode,
-                    captureMode = captureMode,
-                    modifier = Modifier
-                        .align(if (deviceOrientation == 270) Alignment.TopEnd else Alignment.TopStart)
-                        .padding(12.dp),
-                    onClick = { showLocationSheet = true }
-                )
-
-                justCapturedPhoto?.let { latest ->
-                    if (latest.config.hasValidCoords()) {
-                        Row(
-                            modifier = Modifier
-                                .align(if (deviceOrientation == 270) Alignment.BottomEnd else Alignment.TopEnd)
-                                .padding(12.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Color(0xEE2563EB))
-                                .clickable {
-                                    AmapLauncher.jumpToAmapMarker(
-                                        context = context,
-                                        gcjLat = latest.config.gcjLat,
-                                        gcjLon = latest.config.gcjLon,
-                                        poiName = latest.config.shortPoi.ifBlank { latest.config.address }
-                                    )
                                 }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            RedPinVectorIcon(modifier = Modifier.size(14.dp))
-                            Text("已存DCIM · 跳高德 →", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                FocusReticleBox(modifier = Modifier.size(boxSizeDp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                SunExposureIcon(modifier = Modifier.size(26.dp))
+                            }
                         }
                     }
-                }
 
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = templateSwitchBanner != null,
-                    enter = fadeIn(tween(150)),
-                    exit = fadeOut(tween(250)),
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 48.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .graphicsLayer { rotationZ = rotationProvider() }
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Color(0xD90F172A))
-                            .border(1.dp, Color(0xFF38BDF8), RoundedCornerShape(20.dp))
-                            .padding(horizontal = 16.dp, vertical = 7.dp)
-                    ) {
-                        Text(templateSwitchBanner ?: "", color = Color(0xFF38BDF8), fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                asyncSamplingBanner?.let { msg ->
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .graphicsLayer { rotationZ = rotationProvider() }
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Color(0xE6F59E0B))
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        Text(msg, color = Color.Black, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                focusPoint?.let { pt ->
-                    val density = LocalDensity.current
-                    val boxSizeDp = 78.dp
-                    val boxPx = with(density) { boxSizeDp.toPx() }
-                    Box(
-                        modifier = Modifier
-                            .offset {
-                                IntOffset(
-                                    (pt.x - boxPx / 2f).roundToInt(),
-                                    (pt.y - boxPx / 2f).roundToInt()
-                                )
-                            }
-                            .graphicsLayer { rotationZ = rotationProvider() }
-                            .pointerInput(exposureRange) {
-                                detectVerticalDragGestures { _, dragAmount ->
-                                    val step = if (dragAmount < -4f) 1 else if (dragAmount > 4f) -1 else 0
-                                    if (step != 0) {
-                                        val nextExp = (exposureIndex + step).coerceIn(exposureRange.first, exposureRange.last)
-                                        exposureIndex = nextExp
-                                        focusTriggerId++
-                                        try {
-                                            cameraRef?.cameraControl?.setExposureCompensationIndex(nextExp)
-                                        } catch (_: Exception) {}
-                                    }
+                    // Right-side translucent frosted lens zoom rail (1x / 1.5x / 2x / 3x)
+                    if (!isFrontCamera) {
+                        Column(
+                            modifier = Modifier
+                                .align(if (deviceOrientation == 90) Alignment.CenterStart else Alignment.CenterEnd)
+                                .padding(horizontal = 10.dp)
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(Color(0x52000000))
+                                .border(0.8.dp, Color(0x3DFFFFFF), RoundedCornerShape(22.dp))
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            listOf(1.0f to "1x", 1.5f to "1.5x", 2.0f to "2x", 3.0f to "3x").forEach { (preset, label) ->
+                                val isDisabled = preset > maxZoomRatio + 0.05f
+                                val active = abs(zoomRatio - preset) < 0.2f
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .graphicsLayer { rotationZ = rotationProvider() }
+                                        .clip(CircleShape)
+                                        .background(
+                                            when {
+                                                active -> Color(0xD938BDF8)
+                                                else -> Color(0x3D0F172A)
+                                            }
+                                        )
+                                        .clickable(enabled = !isDisabled) {
+                                            val targetZ = preset.coerceIn(1.0f, maxZoomRatio)
+                                            zoomRatio = targetZ
+                                            try {
+                                                cameraRef?.cameraControl?.setZoomRatio(targetZ)
+                                            } catch (_: Exception) {}
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (active) Color(0xFF041322) else if (isDisabled) Color(0x55FFFFFF) else Color(0xEBFFFFFF),
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            FocusReticleBox(modifier = Modifier.size(boxSizeDp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            SunExposureIcon(modifier = Modifier.size(26.dp))
                         }
                     }
-                }
 
-                // Zoom Ratio Pill
-                Box(
-                    modifier = Modifier
-                        .align(if (deviceOrientation == 90) Alignment.CenterStart else Alignment.CenterEnd)
-                        .padding(horizontal = 14.dp)
-                        .size(44.dp)
-                        .graphicsLayer { rotationZ = rotationProvider() }
-                        .clip(CircleShape)
-                        .background(Color(0x66000000))
-                        .border(1.5.dp, Color.White, CircleShape)
-                        .clickable {
-                            val nextZoom = when {
-                                zoomRatio < 1.4f -> 1.5f.coerceAtMost(maxZoomRatio)
-                                zoomRatio < 1.9f -> 2.0f.coerceAtMost(maxZoomRatio)
-                                zoomRatio < 2.9f && maxZoomRatio >= 3.0f -> 3.0f
-                                else -> 1.0f
-                            }
-                            zoomRatio = nextZoom
-                            try {
-                                cameraRef?.cameraControl?.setZoomRatio(nextZoom)
-                            } catch (_: Exception) {}
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = String.format(Locale.US, "%.1fX", zoomRatio),
-                        color = Color.White,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                if (countdownRemaining > 0) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = countdownRemaining.toString(),
-                            color = Color.White,
-                            fontSize = 96.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.graphicsLayer { rotationZ = rotationProvider() },
-                            style = TextStyle(shadow = Shadow(Color.Black, Offset(0f, 4f), 12f))
-                        )
-                    }
-                }
-
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = shutterFlashVisible,
-                    enter = fadeIn(tween(60)),
-                    exit = fadeOut(tween(150)),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Box(modifier = Modifier.fillMaxSize().background(Color.White))
-                }
-            }
-
-            // Direct 5-Template Quick Switcher Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF060911))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                WatermarkRenderer.STYLE_SHORT_NAMES.forEachIndexed { idx, shortName ->
-                    val isSel = (styleTemplate == idx)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 2.5.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (isSel) Color(0xFF0284C7) else Color(0xFF141D2E))
-                            .border(
-                                width = if (isSel) 1.dp else 0.dp,
-                                color = if (isSel) Color(0xFF38BDF8) else Color.Transparent,
-                                shape = RoundedCornerShape(14.dp)
+                    if (countdownRemaining > 0) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = countdownRemaining.toString(),
+                                color = Color.White,
+                                fontSize = 96.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.graphicsLayer { rotationZ = rotationProvider() },
+                                style = TextStyle(shadow = Shadow(Color.Black, Offset(0f, 4f), 12f))
                             )
-                            .clickable { switchWatermarkTemplate(idx) }
-                            .padding(vertical = 5.dp),
-                        contentAlignment = Alignment.Center
+                        }
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = shutterFlashVisible,
+                        enter = fadeIn(tween(60)),
+                        exit = fadeOut(tween(150)),
+                        modifier = Modifier.fillMaxSize()
                     ) {
-                        Text(
-                            text = shortName,
-                            color = if (isSel) Color.White else Color(0xFF94A3B8),
-                            fontSize = 11.sp,
-                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1
-                        )
+                        Box(modifier = Modifier.fillMaxSize().background(Color.White))
                     }
                 }
             }
 
-            // 3. BOTTOM BLACK CONTROL BAR (Symmetric 5-slot: 相册 | 地点校准 | 快门 | 批量水印 | 水印设置)
+            // 3. BOTTOM BLACK CONTROL BAR (Symmetric 5-slot: 相册 | 地点校准 | 快门 | 批量水印 | 水印)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1428,11 +1541,19 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
                     BatchWatermarkVectorIcon()
                 }
 
+                val wmLabel = if (noWatermark) {
+                    "水印:关"
+                } else {
+                    WatermarkRenderer.STYLE_SHORT_NAMES.getOrElse(styleTemplate) { "水印" }
+                }
                 CameraBottomBarItem(
-                    label = "水印设置",
+                    label = wmLabel,
                     active = showWatermarkSheet,
                     rotationProvider = rotationProvider,
-                    onClick = { showWatermarkSheet = !showWatermarkSheet }
+                    onClick = {
+                        wmSheetView = "picker"
+                        showWatermarkSheet = !showWatermarkSheet
+                    }
                 ) {
                     WatermarkStampVectorIcon()
                 }
@@ -1440,302 +1561,73 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
         }
     }
 
-    // ==================== HALF-SCREEN WATERMARK SETTINGS SHEET ====================
+    // ==================== TWO-STEP VISUAL WATERMARK PICKER & EDITOR SHEET (v2.5.1) ====================
     if (showWatermarkSheet) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0x33000000))
-                .clickable { showWatermarkSheet = false },
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .heightIn(max = 480.dp)
-                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                    .background(Color(0xF50B132B))
-                    .border(1.dp, Color(0x3338BDF8), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                    .clickable(enabled = false) {}
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("水印快捷设置", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(
-                            onClick = { showResetConfirmDialog = true },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text("重置", color = Color(0xFF94A3B8), fontSize = 12.sp)
-                        }
-                        Button(
-                            onClick = { showWatermarkSheet = false },
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                            modifier = Modifier.height(32.dp)
-                        ) {
-                            Text("完成", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
+        val locSnap = locationManager.locationState.value
+        val curTime = WatermarkConfig.currentTimeStrings(Date(locSnap.trustedCurrentTimeMillis()))
+        val curPoi = locSnap.shortPoi.ifBlank { "高密市 · 东方名都" }
+        CameraWatermarkBottomSheet(
+            cfg = buildCurrentTemplateBaseConfig(),
+            rawNote = customNote,
+            antiTamperMode = antiTamperMode,
+            wmSheetView = wmSheetView,
+            onWmSheetViewChange = { wmSheetView = it },
+            wmPickerTab = wmPickerTab,
+            onWmPickerTabChange = { wmPickerTab = it },
+            wmCategory = wmCategory,
+            onWmCategoryChange = { wmCategory = it },
+            wmSearchQuery = wmSearchQuery,
+            onWmSearchQueryChange = { wmSearchQuery = it },
+            watermarkSheetTab = watermarkSheetTab,
+            onWatermarkSheetTabChange = { watermarkSheetTab = it },
+            curTimeText = curTime.first,
+            curDateWeek = curTime.second,
+            curPoiText = curPoi,
+            customPresets = customPresets,
+            onSelectTemplate = { idx -> switchWatermarkTemplate(idx) },
+            onNoWatermarkToggle = {
+                noWatermark = !noWatermark
+                if (noWatermark) showWatermarkSheet = false
+            },
+            onUpdateConfig = { next ->
+                cardTheme = next.cardTheme
+                customTitle = next.customTitle
+                coordSystem = next.coordSystem
+                useDms = next.useDms
+                if (!antiTamperMode) customNote = next.note
+                fontScale = next.fontScale
+                accentColorIndex = next.accentColorIndex
+                bgAlpha = next.bgAlpha
+                showTime = next.showTime
+                showLocation = next.showLocation
+                showCoords = next.showCoords
+                showCoordTag = next.showCoordTag
+                showAccuracy = next.showAccuracy
+                showAltitude = next.showAltitude
+                showAzimuth = next.showAzimuth
+                showQrCode = next.showQrCode
+                showAddress = next.showAddress
+                showNote = next.showNote
+                showMiniMap = next.showMiniMap
+                miniMapPosition = next.miniMapPosition
+                showBottomScrim = next.showBottomScrim
+                bottomRight = next.bottomRight
+            },
+            onToggleAntiTamper = {
+                antiTamperMode = !antiTamperMode
+                if (antiTamperMode) {
+                    locationManager.restoreRealGpsCoordinates(clearCustomText = true)
+                    locationManager.syncTrustedNetworkTime()
+                    Toast.makeText(context, "已开启防篡改锁定，坐标、地点与备注已锁定", Toast.LENGTH_SHORT).show()
                 }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF141D2E))
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    listOf("预设与开关", "外观与暗影", "标题与备注").forEachIndexed { idx, title ->
-                        val sel = (watermarkSheetTab == idx)
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (sel) Color(0xFF0284C7) else Color.Transparent)
-                                .clickable { watermarkSheetTab = idx }
-                                .padding(vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(title, color = if (sel) Color.White else Color(0xFF94A3B8), fontSize = 12.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium)
-                        }
-                    }
-                }
-
-                Column(
-                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    when (watermarkSheetTab) {
-                        0 -> {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                QuickPresetButton("极简打卡", Modifier.weight(1f)) {
-                                    styleTemplate = 0; showTime = true; showLocation = true; showCoords = true
-                                    showCoordTag = true; showAccuracy = true; showAddress = false; showNote = false
-                                    showAltitude = false; showAzimuth = false; showQrCode = true; showBottomScrim = false
-                                }
-                                QuickPresetButton("工程全要素", Modifier.weight(1f)) {
-                                    styleTemplate = 1; showTime = true; showLocation = true; showCoords = true
-                                    showCoordTag = true; showAccuracy = true; showAddress = true; showNote = true
-                                    showAltitude = true; showAzimuth = true; showQrCode = true
-                                }
-                                QuickPresetButton("GIS测绘", Modifier.weight(1f)) {
-                                    styleTemplate = 2; useDms = true; showTime = true; showLocation = true
-                                    showCoords = true; showCoordTag = true; showAccuracy = true; showAddress = true
-                                    showAltitude = true; showAzimuth = true; showQrCode = true
-                                }
-                                QuickPresetButton("标准台账", Modifier.weight(1f)) {
-                                    styleTemplate = 4; showTime = true; showLocation = true; showCoords = true
-                                    showCoordTag = true; showAccuracy = true; showAddress = true; showNote = true
-                                    showAltitude = false; showAzimuth = false; showQrCode = true
-                                }
-                            }
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                CompactToggleChip("WGS-84 国际", coordSystem == "WGS-84", Modifier.weight(1f)) { coordSystem = "WGS-84" }
-                                CompactToggleChip("CGCS2000 国标", coordSystem == "CGCS2000", Modifier.weight(1f)) { coordSystem = "CGCS2000" }
-                                CompactToggleChip("GCJ-02 高德", coordSystem == "GCJ-02", Modifier.weight(1f)) { coordSystem = "GCJ-02" }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                CompactToggleChip("十进制坐标", !useDms, Modifier.weight(1f)) { useDms = false }
-                                CompactToggleChip("度分秒 (DMS)", useDms, Modifier.weight(1f)) { useDms = true }
-                            }
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                val supportsMiniMap = styleTemplate in listOf(1, 2)
-                                CompactToggleChip(
-                                    label = if (supportsMiniMap) "高德缩略图(160px)" else "缩略图(仅模板2/3)",
-                                    selected = showMiniMap && supportsMiniMap,
-                                    enabled = supportsMiniMap,
-                                    modifier = Modifier.weight(1f)
-                                ) { showMiniMap = !showMiniMap }
-                                CompactToggleChip("防篡改SHA256验真", antiTamperMode, Modifier.weight(1f)) {
-                                    antiTamperMode = !antiTamperMode
-                                    if (antiTamperMode) {
-                                        locationManager.restoreRealGpsCoordinates(clearCustomText = true)
-                                        locationManager.syncTrustedNetworkTime()
-                                        Toast.makeText(context, "已开启防伪验真，坐标、地点与备注已锁定", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            }
-                            if (showMiniMap && styleTemplate in listOf(1, 2)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    CompactToggleChip("缩略图: 卡片左侧", miniMapPosition == 0, Modifier.weight(1f)) { miniMapPosition = 0 }
-                                    CompactToggleChip("缩略图: 左上角悬浮", miniMapPosition == 1, Modifier.weight(1f)) { miniMapPosition = 1 }
-                                }
-                            }
-                            if (styleTemplate == 0) {
-                                CompactToggleChip(
-                                    label = if (showBottomScrim) "底部托底暗影：开（柔和渐变）" else "底部托底暗影：关（不压暗画面）",
-                                    selected = showBottomScrim,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { showBottomScrim = !showBottomScrim }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                CompactToggleChip("扫码跳高德角标", showQrCode, Modifier.weight(1f)) { showQrCode = !showQrCode }
-                                CompactToggleChip("地点名称", showLocation, Modifier.weight(1f)) { showLocation = !showLocation }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                CompactToggleChip("时间与星期", showTime, Modifier.weight(1f)) { showTime = !showTime }
-                                CompactToggleChip("经纬度坐标", showCoords, Modifier.weight(1f)) { showCoords = !showCoords }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                CompactToggleChip("海拔高程(m)", showAltitude, Modifier.weight(1f)) { showAltitude = !showAltitude }
-                                CompactToggleChip("罗盘方位角", showAzimuth, Modifier.weight(1f)) { showAzimuth = !showAzimuth }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                CompactToggleChip("坐标系标签", showCoordTag, Modifier.weight(1f)) { showCoordTag = !showCoordTag }
-                                CompactToggleChip("精度误差(±m)", showAccuracy, Modifier.weight(1f)) { showAccuracy = !showAccuracy }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                CompactToggleChip("完整街道地址", showAddress, Modifier.weight(1f)) { showAddress = !showAddress }
-                                CompactToggleChip("自定义备注", showNote && !antiTamperMode, Modifier.weight(1f), enabled = !antiTamperMode) { showNote = !showNote }
-                            }
-                        }
-
-                        1 -> {
-                            Text("5 款专业水印模板", color = Color(0xFF94A3B8), fontSize = 11.5.sp)
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                WatermarkRenderer.STYLE_NAMES.forEachIndexed { idx, title ->
-                                    FilterChip(
-                                        selected = styleTemplate == idx,
-                                        onClick = { styleTemplate = idx },
-                                        label = { Text("${idx + 1}. $title", fontSize = 12.sp) }
-                                    )
-                                }
-                            }
-
-                            WatermarkToggleRow(
-                                label = "底部托底暗影（仅模板 1 大字时间生效，默认关闭）",
-                                checked = showBottomScrim,
-                                enabled = styleTemplate == 0,
-                                onCheckedChange = { showBottomScrim = it }
-                            )
-
-                            Text("点缀主题色与字号缩放", color = Color(0xFF94A3B8), fontSize = 11.5.sp)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    listOf(Color(0xFF38BDF8), Color(0xFF34D399), Color(0xFFFBBF24), Color(0xFFF87171)).forEachIndexed { idx, c ->
-                                        Box(
-                                            modifier = Modifier
-                                                .size(30.dp)
-                                                .clip(CircleShape)
-                                                .background(c)
-                                                .border(if (accentColorIndex == idx) 2.5.dp else 0.dp, Color.White, CircleShape)
-                                                .clickable { accentColorIndex = idx }
-                                        )
-                                    }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf(0.85f to "小号", 1.0f to "标准", 1.15f to "大号").forEach { (sc, lbl) ->
-                                        CompactToggleChip(lbl, abs(fontScale - sc) < 0.05f) { fontScale = sc }
-                                    }
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("卡片底色不透明度: ${(bgAlpha * 100 / 255)}%", color = Color(0xFF94A3B8), fontSize = 11.5.sp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf(120 to "通透", 185 to "标准", 230 to "深色").forEach { (alphaVal, lbl) ->
-                                        CompactToggleChip(lbl, abs(bgAlpha - alphaVal) < 20) { bgAlpha = alphaVal }
-                                    }
-                                }
-                            }
-                            Slider(
-                                value = bgAlpha.toFloat(),
-                                onValueChange = { bgAlpha = it.roundToInt().coerceIn(95, 240) },
-                                valueRange = 95f..240f,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-
-                        2 -> {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("卡片标题", color = Color(0xFF94A3B8), fontSize = 11.5.sp)
-                                if (customTitle.isNotEmpty()) {
-                                    Text("清空", color = Color(0xFF38BDF8), fontSize = 11.5.sp, modifier = Modifier.clickable { customTitle = "" })
-                                }
-                            }
-                            OutlinedTextField(
-                                value = customTitle,
-                                onValueChange = { customTitle = it },
-                                placeholder = { Text("输入自定义卡片标题...") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                QUICK_TITLE_TAGS.forEach { tag ->
-                                    SuggestionChip(onClick = { customTitle = tag }, label = { Text(tag, fontSize = 11.sp) })
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    if (antiTamperMode) "现场备注（防伪模式下已锁定禁止自定义）" else "现场备注",
-                                    color = if (antiTamperMode) Color(0xFF34D399) else Color(0xFF94A3B8),
-                                    fontSize = 11.5.sp
-                                )
-                                if (customNote.isNotEmpty() && !antiTamperMode) {
-                                    Text("清空", color = Color(0xFF38BDF8), fontSize = 11.5.sp, modifier = Modifier.clickable { customNote = "" })
-                                }
-                            }
-                            OutlinedTextField(
-                                value = if (antiTamperMode) "" else customNote,
-                                onValueChange = { customNote = it },
-                                enabled = !antiTamperMode,
-                                placeholder = { Text(if (antiTamperMode) "防伪模式下备注已锁定" else "例如：1号点位核验完成") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            if (!antiTamperMode) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    QUICK_NOTE_TAGS.forEach { tag ->
-                                        SuggestionChip(
-                                            onClick = {
-                                                customNote = if (customNote.isBlank()) tag else "$customNote · $tag"
-                                                showNote = true
-                                            },
-                                            label = { Text("+ $tag", fontSize = 11.sp) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+            },
+            onApplyPreset = { preset -> applyPresetEntry(preset) },
+            onDeletePreset = { id -> customPresets = customPresets.filterNot { it.id == id } },
+            onOpenSavePresetDialog = { showPresetNameDialog = true },
+            onOpenImportTokenDialog = { showImportTokenDialog = true },
+            onOpenResetDialog = { showResetConfirmDialog = true },
+            onDismiss = { showWatermarkSheet = false }
+        )
     }
 
     // ==================== MODULAR DIALOGS & SHEETS ====================
@@ -1744,6 +1636,15 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
             loc = locationManager.locationState.value,
             antiTamperMode = antiTamperMode,
             locationManager = locationManager,
+            customPois = customPois,
+            onSaveCustomPoi = { poi ->
+                if (poi.isNotBlank() && !customPois.contains(poi)) {
+                    customPois = (listOf(poi) + customPois).take(20)
+                }
+            },
+            onDeleteCustomPoi = { poi ->
+                customPois = customPois.filterNot { it == poi }
+            },
             onDismiss = { showLocationSheet = false }
         )
     }
@@ -1752,6 +1653,8 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
         CameraSettingsDialog(
             captureMode = captureMode,
             onCaptureModeChange = { captureMode = it },
+            aspectMode = aspectMode,
+            onAspectModeChange = { aspectMode = it },
             styleTemplate = styleTemplate,
             showMiniMap = showMiniMap,
             onShowMiniMapChange = { showMiniMap = it },
@@ -1827,7 +1730,8 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
             onDismiss = { showResetConfirmDialog = false },
             onConfirm = {
                 showResetConfirmDialog = false
-                styleTemplate = 0; coordSystem = "GCJ-02"; useDms = false
+                styleTemplate = 0; cardTheme = "dark"; noWatermark = false
+                coordSystem = "GCJ-02"; useDms = false
                 fontScale = 1.0f; accentColorIndex = 0; bgAlpha = 185
                 showTime = true; showLocation = true; showCoords = true
                 showCoordTag = true; showAccuracy = true; showAltitude = false
@@ -1838,12 +1742,54 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
         )
     }
 
-    if (showVerifyDialog) {
-        VerifyCenterDialog(
-            verifyPayload = verifyPayload,
-            onUpdatePayload = { verifyPayload = it },
-            onOpenGallery = { showGalleryScreen = true },
-            onDismiss = { showVerifyDialog = false }
+    if (showPresetNameDialog) {
+        SavePresetNameDialog(
+            initialName = "${WatermarkRenderer.STYLE_SHORT_NAMES.getOrElse(styleTemplate) { "常用" }} · ${customTitle.take(6)}",
+            onDismiss = { showPresetNameDialog = false },
+            onSave = { cleanName ->
+                val base = buildCurrentTemplateBaseConfig()
+                val entry = WatermarkRenderer.WatermarkPresetEntry(
+                    id = "preset_${System.currentTimeMillis()}",
+                    name = cleanName,
+                    styleTemplate = base.styleTemplate,
+                    cardTheme = base.cardTheme,
+                    bgAlpha = base.bgAlpha,
+                    accentColorIndex = base.accentColorIndex,
+                    fontScale = base.fontScale,
+                    bottomRight = base.bottomRight,
+                    showBottomScrim = base.showBottomScrim,
+                    customTitle = base.customTitle,
+                    coordSystem = base.coordSystem,
+                    useDms = base.useDms,
+                    showTime = base.showTime,
+                    showLocation = base.showLocation,
+                    showCoords = base.showCoords,
+                    showCoordTag = base.showCoordTag,
+                    showAccuracy = base.showAccuracy,
+                    showAddress = base.showAddress,
+                    showNote = base.showNote,
+                    showAltitude = base.showAltitude,
+                    showAzimuth = base.showAzimuth,
+                    showQrCode = base.showQrCode,
+                    note = base.note
+                )
+                customPresets = (listOf(entry) + customPresets).take(20)
+                showPresetNameDialog = false
+                Toast.makeText(context, "已收藏常用模板：$cleanName", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
+    if (showImportTokenDialog) {
+        ImportPresetTokenDialog(
+            onDismiss = { showImportTokenDialog = false },
+            onImport = { decoded ->
+                customPresets = (listOf(decoded) + customPresets).take(20)
+                applyPresetEntry(decoded)
+                showImportTokenDialog = false
+                showWatermarkSheet = false
+                Toast.makeText(context, "已导入并应用模板：${decoded.name}", Toast.LENGTH_SHORT).show()
+            }
         )
     }
 
@@ -1851,7 +1797,12 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
         val urisToProcess = pendingBatchUris
         BatchWatermarkConfigDialog(
             selectedCount = urisToProcess.size,
+            firstUri = urisToProcess.firstOrNull(),
             currentLoc = locationManager.locationState.value,
+            initialTemplate = styleTemplate,
+            initialCardTheme = cardTheme,
+            templateBase = buildCurrentTemplateBaseConfig(),
+            locationManager = locationManager,
             onDismiss = { pendingBatchUris = emptyList() },
             onConfirm = { options ->
                 pendingBatchUris = emptyList()
@@ -2009,6 +1960,8 @@ fun WysiwygLiveWatermarkCanvas(
     locationManager: FastLocationManager,
     deviceOrientation: Int,
     styleTemplate: Int,
+    cardTheme: String = "dark",
+    noWatermark: Boolean = false,
     customTitle: String,
     coordSystem: String,
     useDms: Boolean,
@@ -2032,6 +1985,7 @@ fun WysiwygLiveWatermarkCanvas(
     fontScale: Float,
     accentColorIndex: Int
 ) {
+    if (noWatermark) return
     val loc by locationManager.locationState
     var timeTick by remember { mutableStateOf(WatermarkConfig.currentTimeStrings(Date(loc.trustedCurrentTimeMillis()))) }
     LaunchedEffect(styleTemplate, showTime, antiTamperMode, loc.ntpOffsetMs) {
@@ -2047,7 +2001,7 @@ fun WysiwygLiveWatermarkCanvas(
 
     val (liveHm, liveDateWeek, liveFullTs) = timeTick
     val liveCfg = remember(
-        styleTemplate, customTitle, coordSystem, useDms,
+        styleTemplate, cardTheme, customTitle, coordSystem, useDms,
         loc, customNote, liveHm, liveDateWeek, liveFullTs,
         showTime, showLocation, showCoords, showCoordTag,
         showAccuracy, showAltitude, showAzimuth, showQrCode,
@@ -2061,6 +2015,8 @@ fun WysiwygLiveWatermarkCanvas(
         val hasFix = (activeGcjLat != 0.0 || activeGcjLon != 0.0)
         WatermarkConfig(
             styleTemplate = styleTemplate,
+            cardTheme = cardTheme,
+            noWatermark = false,
             customTitle = customTitle,
             coordSystem = coordSystem,
             useDms = useDms,

@@ -48,7 +48,7 @@
             <view class="boot-lens-core"></view>
           </view>
           <text class="boot-title">正在开启高清取景...</text>
-          <text class="boot-sub">极速高德水印相机 v2.5</text>
+          <text class="boot-sub">极速高德水印相机 v2.5.1</text>
         </view>
 
         <!-- 九宫格构图辅助线 -->
@@ -77,6 +77,7 @@
             <view class="gps-dot {{locationDenied ? 'denied' : (isManualCoord ? 'manual' : (hasRealFix ? 'fixed' : 'searching'))}}"></view>
             <text class="gps-pill-poi">{{locationDenied ? '定位已关 · 点此开启' : shortPoi}}</text>
             <text wx:if="{{!locationDenied && hasRealFix && accuracy}}" class="gps-pill-meta">±{{accuracy}}m</text>
+            <text wx:if="{{deviceOrientation === 90 || deviceOrientation === 270}}" class="gps-pill-orient">横屏</text>
             <text wx:if="{{antiTamperMode}}" class="gps-pill-lock">防伪</text>
           </view>
 
@@ -93,6 +94,17 @@
               {{isReconcilingOffline ? '正在补签授时...' : ('离线待补签 ' + offlinePendingCount + ' 张 · 点此补签')}}
             </view>
           </block>
+        </view>
+
+        <!-- 镜头右侧半透明变焦切换条（贴合主流相机单手操控） -->
+        <view wx:if="{{!showWmModal}}" class="lens-zoom-rail" catchtouchstart="noop" catchtouchend="noop" catchtap="noop">
+          <view
+            wx:for="{{zoomSteps}}"
+            wx:key="val"
+            class="lens-zoom-chip {{zoomRatio === item.val ? 'active' : ''}}"
+            data-zoom="{{item.val}}"
+            catchtap="selectZoomRatio"
+          >{{item.label}}</view>
         </view>
 
         <!-- 倒计时读秒层 -->
@@ -126,7 +138,7 @@
           </view>
         </view>
 
-        <!-- 独立实时水印预览组件（抽屉弹出时自动上移并防止小屏撞顶栏） -->
+        <!-- 独立实时水印预览组件（支持横屏重力旋转自适应 & 抽屉防遮挡上移） -->
         <view
           wx:if="{{!noWatermark}}"
           class="wm-preview-anchor"
@@ -161,6 +173,9 @@
             antiTamperMode="{{antiTamperMode}}"
             ntpSynced="{{ntpSynced}}"
             ntpOffsetMs="{{ntpOffsetMs}}"
+            deviceOrientation="{{showWmModal ? 0 : deviceOrientation}}"
+            stageWidthPx="{{stageWidthPx}}"
+            stageHeightPx="{{stageHeightPx}}"
             showTime="{{showTime}}"
             showLoc="{{showLoc}}"
             showCoords="{{showCoords}}"
@@ -178,21 +193,11 @@
     </view>
   </view>
 
-  <!-- 3. 清爽轻盈底部控制区：变焦与画幅胶囊 + 经典 3 槽主控栏 -->
+  <!-- 3. 清爽轻盈底部控制区：极简画幅胶囊 + 经典 3 槽主控栏 -->
   <view class="bottom-dock">
-    <view class="zoom-bar-row">
-      <view class="zoom-bar">
-        <view
-          wx:for="{{zoomSteps}}"
-          wx:key="val"
-          class="zoom-chip {{zoomRatio === item.val ? 'active' : ''}}"
-          data-zoom="{{item.val}}"
-          bindtap="selectZoomRatio"
-        >{{item.label}}</view>
-      </view>
-
+    <view class="dock-sub-row">
       <view class="aspect-pill {{aspectMode === '3:4' ? 'active' : ''}}" bindtap="toggleAspectMode">
-        {{aspectMode === '3:4' ? '3:4' : '全屏'}}
+        {{aspectMode === '3:4' ? '构图 3:4' : '全屏取景'}}
       </view>
     </view>
 
@@ -372,6 +377,13 @@
           <text class="ntp-recal-btn" bindtap="syncTrustedNetworkTime">重新校准</text>
         </view>
 
+        <view class="setting-section-label">横屏水印方向适配</view>
+        <view class="mode-switch-row">
+          <view class="mode-option {{landscapeMode === 'auto' ? 'selected' : ''}}" data-mode="auto" bindtap="selectLandscapeMode">自动感应</view>
+          <view class="mode-option {{landscapeMode === '270' ? 'selected' : ''}}" data-mode="270" bindtap="selectLandscapeMode">横屏模式</view>
+          <view class="mode-option {{landscapeMode === '0' ? 'selected' : ''}}" data-mode="0" bindtap="selectLandscapeMode">锁定竖屏</view>
+        </view>
+
         <view class="switch-row">
           <text class="switch-main">构图九宫格参考线</text>
           <switch checked="{{showGridLines}}" bindchange="onToggleGridLines" color="#07c160" />
@@ -509,11 +521,42 @@
                   </view>
 
                   <!-- 缩略图 4：外业标准台账 -->
-                  <view wx:else class="mini-wm mini-4 {{cardTheme}}" style="border-color: {{cardTheme === 'clean' ? 'transparent' : accentHex}};">
+                  <view wx:elif="{{item.id === 4}}" class="mini-wm mini-4 {{cardTheme}}" style="border-color: {{cardTheme === 'clean' ? 'transparent' : accentHex}};">
                     <view class="mini-4-hd">{{customTitle}}</view>
                     <view wx:if="{{showCoords}}" class="mini-4-row"><text class="mini-4-k" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">坐标</text><text class="mini-4-v">{{liveCoordShort}}</text></view>
                     <view wx:if="{{showLoc}}" class="mini-4-row"><text class="mini-4-k" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">点位</text><text class="mini-4-v">{{shortPoi}}</text></view>
                     <view wx:if="{{showTime}}" class="mini-4-row"><text class="mini-4-k" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">时间</text><text class="mini-4-v">{{liveDateStr}} {{liveTimeHm}}</text></view>
+                  </view>
+
+                  <!-- 缩略图 5：工地考勤打卡 -->
+                  <view wx:elif="{{item.id === 5}}" class="mini-wm mini-5 {{cardTheme}}" style="border-color: {{cardTheme === 'clean' ? 'transparent' : accentHex}};">
+                    <view class="mini-5-top">
+                      <text class="mini-5-badge" style="background-color: {{accentHex}};">打卡</text>
+                      <text wx:if="{{showTime}}" class="mini-5-hm">{{liveTimeHm}}</text>
+                    </view>
+                    <view wx:if="{{showLoc}}" class="mini-1-line">地点：{{shortPoi}}</view>
+                    <view wx:if="{{showCoords}}" class="mini-1-line" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">{{liveCoordShort}}</view>
+                  </view>
+
+                  <!-- 缩略图 6：执法取证核验单 -->
+                  <view wx:elif="{{item.id === 6}}" class="mini-wm mini-6 {{cardTheme}}" style="border-color: {{cardTheme === 'clean' ? 'transparent' : accentHex}};">
+                    <view class="mini-6-hd">
+                      <text class="mini-6-t">{{customTitle}}</text>
+                      <text class="mini-6-s" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}}; border-color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">存证</text>
+                    </view>
+                    <view wx:if="{{showTime}}" class="mini-1-line muted">{{liveDateStr}} {{liveTimeHm}}</view>
+                    <view wx:if="{{showLoc}}" class="mini-1-line">点位：{{shortPoi}}</view>
+                    <view wx:if="{{showCoords}}" class="mini-1-line" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">{{liveCoordShort}}</view>
+                  </view>
+
+                  <!-- 缩略图 7：极简角落角标 -->
+                  <view wx:else class="mini-wm mini-7 {{cardTheme}}">
+                    <view class="mini-7-bar" style="background-color: {{accentHex}};"></view>
+                    <view class="mini-7-body">
+                      <view wx:if="{{showLoc}}" class="mini-7-poi">{{shortPoi}}</view>
+                      <view wx:if="{{showTime}}" class="mini-1-line muted">{{liveDateStr}} {{liveTimeHm}}</view>
+                      <view wx:if="{{showCoords}}" class="mini-1-line" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">{{liveCoordShort}}</view>
+                    </view>
                   </view>
 
                   <!-- 选中高亮态悬浮“编辑”胶囊按钮 -->

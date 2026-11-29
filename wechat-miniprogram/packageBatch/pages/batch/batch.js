@@ -16,7 +16,7 @@ const {
   showViolationModal
 } = require('../../../utils/sec_check.js');
 
-const TPL_NAMES = ['大字时间', '巡检卡片', '网格测绘', '胶片底栏', '标准台账'];
+const TPL_NAMES = ['大字时间', '巡检卡片', '网格测绘', '胶片底栏', '标准台账', '工地打卡', '执法取证', '极简角标'];
 
 function delay(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
