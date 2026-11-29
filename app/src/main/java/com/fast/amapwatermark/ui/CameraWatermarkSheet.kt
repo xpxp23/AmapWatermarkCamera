@@ -876,7 +876,22 @@ private fun VisualWatermarkGridCard(
     onEdit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isLightPreview = (cardTheme == "light" || cardTheme == "clean")
+    val isLightPreview = (cardTheme == "light")
+    val isCleanPreview = (cardTheme == "clean")
+    val previewCardBg = when {
+        isLightPreview -> Color(0xF5FFFFFF)
+        isCleanPreview -> Color(0x28000000)
+        else -> Color(0xCC0B132B)
+    }
+    val previewPrimary = if (isLightPreview) Color(0xFF0F172A) else Color.White
+    val previewSecondary = if (isLightPreview) Color(0xFF334155) else Color(0xFFF1F5F9)
+    val previewAccent = if (isLightPreview) Color(0xFF0284C7) else Color(0xFF38BDF8)
+    val previewAnti = if (isLightPreview) Color(0xFF047857) else Color(0xFF34D399)
+    val previewDivider = when {
+        isLightPreview -> Color(0x330F172A)
+        isCleanPreview -> Color(0x55FFFFFF)
+        else -> Color(0x4438BDF8)
+    }
     val previewBg = when (idx) {
         3 -> Color(0xFF1E293B)
         5 -> Color(0xFF273449)
@@ -911,32 +926,51 @@ private fun VisualWatermarkGridCard(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(timeText, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text("${dateWeek.take(10)} · ${poiText.take(8)}", color = Color(0xFFE2E8F0), fontSize = 8.5.sp, maxLines = 1)
+                        Text("${dateWeek.take(10)} · ${poiText.take(8)}", color = Color(0xFFF1F5F9), fontSize = 8.5.sp, maxLines = 1)
                     }
                 }
                 1 -> {
+                    // 流式左竖条 + 大时钟 + 胶囊标签
                     Row(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (isLightPreview) Color(0xEEFFFFFF) else Color(0xCC0B132B))
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(previewCardBg)
                             .padding(5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFF1D4ED8)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("MAP", color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(timeText, color = if (isLightPreview) Color(0xFF0F172A) else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Text(poiText.take(9), color = Color(0xFF38BDF8), fontSize = 8.sp, maxLines = 1)
+                                .width(3.dp)
+                                .height(30.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(previewAccent)
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(timeText, color = previewPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isCleanPreview) Color.Transparent else previewAccent)
+                                        .border(if (isCleanPreview) 0.7.dp else 0.dp, if (isCleanPreview) previewAccent else Color.Transparent, RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 4.dp, vertical = 0.5.dp)
+                                ) {
+                                    Text(
+                                        "GCJ",
+                                        color = if (isCleanPreview) previewAccent else if (isLightPreview) Color.White else Color(0xFF0F172A),
+                                        fontSize = 6.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            Text(poiText.take(10), color = previewSecondary, fontSize = 7.5.sp, maxLines = 1)
                         }
                     }
                 }
@@ -946,12 +980,12 @@ private fun VisualWatermarkGridCard(
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(4.dp))
-                            .background(if (isLightPreview) Color(0xEEFFFFFF) else Color(0xDD0B132B))
-                            .border(0.6.dp, Color(0xFF38BDF8), RoundedCornerShape(4.dp))
+                            .background(previewCardBg)
+                            .border(0.6.dp, previewAccent, RoundedCornerShape(4.dp))
                             .padding(4.dp)
                     ) {
-                        Text("GPS 测绘网 · $timeText", color = Color(0xFF38BDF8), fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                        Text("36.3821°N 119.7540°E", color = if (isLightPreview) Color(0xFF0F172A) else Color.White, fontSize = 7.5.sp, fontFamily = FontFamily.Monospace)
+                        Text("GPS 测绘网 · $timeText", color = previewAccent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text("36.3821°N 119.7540°E", color = previewPrimary, fontSize = 7.5.sp, fontFamily = FontFamily.Monospace)
                     }
                 }
                 3 -> {
@@ -960,26 +994,54 @@ private fun VisualWatermarkGridCard(
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(4.dp))
-                            .background(if (isLightPreview) Color.White else Color.Black)
+                            .background(if (isLightPreview) Color.White else if (isCleanPreview) Color(0x55000000) else Color.Black)
                             .padding(horizontal = 6.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(poiText.take(7), color = if (isLightPreview) Color(0xFF0F172A) else Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
-                        Text(timeText, color = Color(0xFF38BDF8), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(timeText, color = previewAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 4 -> {
+                    // 硬朗实色表头 + 严格十字表格线
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(if (isLightPreview) Color(0xEEFFFFFF) else Color(0xDD0B132B))
-                            .padding(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(previewCardBg)
+                            .border(0.7.dp, previewAccent, RoundedCornerShape(2.dp))
                     ) {
-                        Text(customTitle.ifBlank { "施工台账" }.take(8), color = Color(0xFF38BDF8), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
-                        Text("地点：${poiText.take(8)}", color = if (isLightPreview) Color(0xFF334155) else Color(0xFFE2E8F0), fontSize = 8.sp)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (isCleanPreview) Color(0x4438BDF8) else previewAccent)
+                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                customTitle.ifBlank { "施工台账" }.take(8),
+                                color = if (isCleanPreview) Color.White else if (isLightPreview) Color.White else Color(0xFF0F172A),
+                                fontSize = 7.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("点位", color = previewAccent, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                            Text(poiText.take(8), color = previewPrimary, fontSize = 7.sp, maxLines = 1)
+                        }
+                        Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(previewDivider))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("时刻", color = previewAccent, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                            Text(timeText, color = previewSecondary, fontSize = 7.sp)
+                        }
                     }
                 }
                 5 -> {
@@ -988,35 +1050,64 @@ private fun VisualWatermarkGridCard(
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(5.dp))
-                            .background(if (isLightPreview) Color(0xF0FFFFFF) else Color(0xD90F172A))
+                            .background(previewCardBg)
                             .padding(4.dp)
                     ) {
+                        val badgeColor = if (isLightPreview) Color(0xFF0284C7) else Color(0xFFF59E0B)
+                        val badgeInk = if (isLightPreview) Color.White else Color(0xFF0F172A)
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(3.dp))
-                                    .background(Color(0xFFF59E0B))
+                                    .background(badgeColor)
                                     .padding(horizontal = 4.dp, vertical = 1.dp)
                             ) {
-                                Text("打卡", color = Color.Black, fontSize = 7.5.sp, fontWeight = FontWeight.Bold)
+                                Text("打卡", color = badgeInk, fontSize = 7.5.sp, fontWeight = FontWeight.Bold)
                             }
-                            Text(timeText, color = if (isLightPreview) Color(0xFF0F172A) else Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                            Text(timeText, color = previewPrimary, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
                         }
-                        Text(poiText.take(10), color = Color(0xFF94A3B8), fontSize = 7.5.sp, maxLines = 1)
+                        Text(poiText.take(10), color = previewSecondary, fontSize = 7.5.sp, maxLines = 1)
                     }
                 }
                 6 -> {
+                    // 双栏权威印章 + 底部审计条
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(if (isLightPreview) Color(0xF0FFFFFF) else Color(0xDD08201E))
-                            .border(0.6.dp, Color(0xFF34D399), RoundedCornerShape(5.dp))
-                            .padding(4.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(previewCardBg)
+                            .border(0.8.dp, previewAnti, RoundedCornerShape(3.dp))
                     ) {
-                        Text("执法取证 · 已存证", color = Color(0xFF34D399), fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                        Text("$timeText ${poiText.take(7)}", color = if (isLightPreview) Color(0xFF0F172A) else Color.White, fontSize = 7.5.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(timeText, color = previewPrimary, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                                Box(
+                                    modifier = Modifier
+                                        .border(0.7.dp, previewAnti, RoundedCornerShape(2.dp))
+                                        .padding(horizontal = 2.dp)
+                                ) {
+                                    Text("取证", color = previewAnti, fontSize = 6.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Box(modifier = Modifier.width(0.6.dp).height(20.dp).background(previewDivider))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(poiText.take(7), color = previewPrimary, fontSize = 7.sp, maxLines = 1)
+                                Text("执法核验", color = previewSecondary, fontSize = 6.5.sp, maxLines = 1)
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(previewDivider)
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                        ) {
+                            Text("SHA256:8F4A...", color = previewAnti, fontSize = 6.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+                        }
                     }
                 }
                 else -> {
@@ -1024,13 +1115,13 @@ private fun VisualWatermarkGridCard(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0x99000000))
+                            .background(if (isLightPreview) Color(0xF0FFFFFF) else if (isCleanPreview) Color.Transparent else Color(0x99000000))
                             .padding(horizontal = 7.dp, vertical = 3.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(timeText, color = Color(0xFF38BDF8), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
-                        Text(poiText.take(7), color = Color.White, fontSize = 8.sp)
+                        Text(timeText, color = previewAccent, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                        Text(poiText.take(7), color = previewPrimary, fontSize = 8.sp)
                     }
                 }
             }

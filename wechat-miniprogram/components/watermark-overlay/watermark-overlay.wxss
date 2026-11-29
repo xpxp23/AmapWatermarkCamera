@@ -157,48 +157,94 @@
   text-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.85);
 }
 
-/* 模板 1: 巡检卡片 */
+/* 模板 1: 现代流式巡检卡片（左竖条 + 大时钟 + 胶囊标签，无内网格线） */
 .wm-tpl-card {
   flex: 1;
   background-color: rgba(11, 19, 43, 0.85);
   border: 1px solid rgba(56, 189, 248, 0.48);
-  border-radius: 20rpx;
-  padding: 16rpx 18rpx;
+  border-radius: 18rpx;
   margin-right: 14rpx;
   overflow: hidden;
 }
 
-.wm-card-header-row {
+.wm-tpl-1-flow {
   display: flex;
-  align-items: center;
-  padding-bottom: 10rpx;
-  margin-bottom: 10rpx;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  flex-direction: row;
+  align-items: stretch;
+  padding: 14rpx 16rpx 14rpx 14rpx;
+  box-sizing: border-box;
 }
 
-.wm-accent-bar {
+.wm-1-stripe {
   width: 8rpx;
-  height: 24rpx;
   border-radius: 4rpx;
-  margin-right: 10rpx;
+  margin-right: 14rpx;
+  flex-shrink: 0;
 }
 
-.wm-card-header {
+.wm-1-main {
   flex: 1;
-  font-size: 24rpx;
-  font-weight: bold;
-  color: #ffffff;
+  min-width: 0;
+}
+
+.wm-1-hero {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 8rpx;
+}
+
+.wm-1-clock {
+  font-size: 40rpx;
+  font-weight: 800;
+  line-height: 1;
+  margin-right: 12rpx;
+  flex-shrink: 0;
+  letter-spacing: -0.5rpx;
+}
+
+.wm-1-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.wm-1-date {
+  font-size: 16.5rpx;
+  margin-top: 2rpx;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.wm-card-tag {
-  font-size: 18rpx;
+.wm-1-pill {
+  font-size: 16.5rpx;
+  font-weight: 800;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  margin-left: 8rpx;
+  flex-shrink: 0;
+}
+
+.wm-1-flow-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+}
+
+.wm-1-poi-line {
+  font-size: 23rpx;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wm-card-header {
+  font-size: 20rpx;
   font-weight: bold;
-  padding: 2rpx 10rpx;
-  border-radius: 8rpx;
-  background-color: rgba(15, 23, 42, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .wm-card-lines {
@@ -285,37 +331,58 @@
   text-overflow: ellipsis;
 }
 
-/* 模板 4: 标准台账 */
+/* 模板 4: 标准台账（硬朗实色表头 + 严格十字表格线） */
 .wm-tpl-ledger {
   flex: 1;
-  background-color: rgba(11, 19, 43, 0.86);
-  border: 1px solid #38bdf8;
-  border-radius: 14rpx;
+  background-color: rgba(11, 19, 43, 0.88);
+  border: 1.5rpx solid #38bdf8;
+  border-radius: 6rpx;
   margin-right: 14rpx;
   overflow: hidden;
 }
 
 .wm-ledger-header {
-  background-color: rgba(56, 189, 248, 0.24);
-  padding: 10rpx 14rpx;
-  font-size: 21rpx;
-  font-weight: bold;
-  color: #ffffff;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8rpx 14rpx;
+  font-size: 20.5rpx;
+  font-weight: 800;
+  border-bottom: 1.5rpx solid;
+}
+
+.wm-ledger-h-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wm-ledger-h-code {
+  font-size: 17rpx;
+  font-weight: 700;
+  margin-left: 10rpx;
+  flex-shrink: 0;
+  opacity: 0.92;
 }
 
 .wm-ledger-row {
   display: flex;
   flex-direction: row;
+  align-items: stretch;
   border-top: 1px solid rgba(56, 189, 248, 0.35);
 }
 
 .wm-ledger-k {
-  width: 112rpx;
+  width: 118rpx;
   flex-shrink: 0;
   padding: 7rpx 10rpx;
-  font-size: 18.5rpx;
-  font-weight: bold;
+  font-size: 18rpx;
+  font-weight: 700;
   border-right: 1px solid rgba(56, 189, 248, 0.35);
+  box-sizing: border-box;
 }
 
 .wm-ledger-v {
@@ -463,13 +530,25 @@
   text-overflow: ellipsis;
 }
 
-/* 模板 6: 执法取证双框核验单 */
+/* 模板 6: 执法取证双栏印章审计卡 */
 .wm-tpl-evidence {
   flex: 1;
-  border: 2rpx solid #38bdf8;
-  border-radius: 12rpx;
+  border: 2.5rpx solid #34d399;
+  border-radius: 10rpx;
   margin-right: 14rpx;
   overflow: hidden;
+  padding: 4rpx;
+  box-sizing: border-box;
+}
+
+.wm-evidence-inner-frame {
+  border: 1rpx solid rgba(255, 255, 255, 0.18);
+  border-radius: 7rpx;
+  overflow: hidden;
+}
+
+.wm-tpl-evidence.clean-mode .wm-evidence-inner-frame {
+  border-color: transparent !important;
 }
 
 .wm-evidence-banner {
@@ -477,12 +556,28 @@
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  padding: 10rpx 14rpx;
+  padding: 8rpx 12rpx;
   border-bottom: 1px solid rgba(255, 255, 255, 0.16);
 }
 
+.wm-evidence-title-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
+.wm-evidence-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  margin-right: 8rpx;
+  flex-shrink: 0;
+}
+
 .wm-evidence-title {
-  font-size: 21rpx;
+  font-size: 20rpx;
   font-weight: 800;
   letter-spacing: 0.5rpx;
   flex: 1;
@@ -491,18 +586,81 @@
   text-overflow: ellipsis;
 }
 
-.wm-evidence-seal {
+.wm-evidence-code {
   font-size: 16.5rpx;
-  font-weight: 700;
-  padding: 3rpx 10rpx;
-  border: 1px solid;
-  border-radius: 6rpx;
+  font-weight: 800;
   margin-left: 8rpx;
   flex-shrink: 0;
 }
 
-.wm-evidence-body {
-  padding: 10rpx 14rpx;
+.wm-evidence-cols {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.wm-evidence-left {
+  width: 34%;
+  max-width: 196rpx;
+  padding: 10rpx 8rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid rgba(255, 255, 255, 0.16);
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.wm-evidence-clock {
+  font-size: 34rpx;
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+.wm-evidence-date {
+  font-size: 14.5rpx;
+  margin-top: 3rpx;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.wm-evidence-stamp {
+  margin-top: 8rpx;
+  border: 2rpx solid;
+  border-radius: 5rpx;
+  padding: 2rpx;
+}
+
+.wm-evidence-stamp-inner {
+  border: 1rpx solid;
+  border-radius: 3rpx;
+  padding: 2rpx 8rpx;
+  font-size: 15.5rpx;
+  font-weight: 800;
+  letter-spacing: 1rpx;
+}
+
+.wm-evidence-right {
+  flex: 1;
+  min-width: 0;
+  padding: 8rpx 12rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.wm-evidence-audit-bar {
+  padding: 6rpx 12rpx;
+  font-size: 16.5rpx;
+  font-weight: 700;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 模板 7: 极简角落角标 */

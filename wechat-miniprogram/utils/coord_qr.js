@@ -794,27 +794,28 @@ function resolveWatermarkTheme(cardTheme, bgAlphaMode, accentHex, antiTamperMode
     };
     const accent = lightAccents[rawAccent.toLowerCase()] || rawAccent;
     const bgs = [
-      'rgba(255, 255, 255, 0.72)',
-      'rgba(255, 255, 255, 0.90)',
-      'rgba(255, 255, 255, 0.97)'
+      'rgba(255, 255, 255, 0.84)',
+      'rgba(255, 255, 255, 0.93)',
+      'rgba(255, 255, 255, 0.98)'
     ];
     return {
       theme,
       cardBg: bgs[alphaIdx],
       hasBorder: true,
       borderColor: accent,
-      primaryText: '#111827',
-      secondaryText: '#374151',
-      mutedText: '#6b7280',
-      labelMuted: '#6b7280',
+      primaryText: '#0f172a',
+      secondaryText: '#1e293b',
+      mutedText: '#334155',
+      labelMuted: '#334155',
       accent,
-      noteColor: '#b45309',
-      envColor: '#047857',
-      antiColor: '#059669',
-      dividerColor: 'rgba(15, 23, 42, 0.12)',
-      headerFill: 'rgba(37, 99, 235, 0.08)',
-      qrBoxBg: 'rgba(255, 255, 255, 0.95)',
-      qrLabelColor: antiTamperMode ? '#059669' : accent,
+      onAccentText: '#ffffff',
+      noteColor: '#92400e',
+      envColor: '#065f46',
+      antiColor: '#047857',
+      dividerColor: 'rgba(15, 23, 42, 0.16)',
+      headerFill: 'rgba(2, 132, 199, 0.10)',
+      qrBoxBg: 'rgba(255, 255, 255, 0.96)',
+      qrLabelColor: antiTamperMode ? '#047857' : accent,
       shadowStyle: 'none'
     };
   }
@@ -826,25 +827,26 @@ function resolveWatermarkTheme(cardTheme, bgAlphaMode, accentHex, antiTamperMode
       hasBorder: false,
       borderColor: 'transparent',
       primaryText: '#ffffff',
-      secondaryText: '#f1f5f9',
-      mutedText: '#e2e8f0',
-      labelMuted: '#e2e8f0',
+      secondaryText: '#ffffff',
+      mutedText: '#f8fafc',
+      labelMuted: '#f8fafc',
       accent: rawAccent,
-      noteColor: '#fde68a',
-      envColor: '#a7f3d0',
+      onAccentText: '#0f172a',
+      noteColor: '#fde047',
+      envColor: '#6ee7b7',
       antiColor: '#34d399',
-      dividerColor: 'rgba(255, 255, 255, 0.28)',
-      headerFill: 'rgba(0, 0, 0, 0)',
-      qrBoxBg: 'rgba(255, 255, 255, 0.92)',
-      qrLabelColor: '#111827',
-      shadowStyle: '0 2rpx 10rpx rgba(0, 0, 0, 0.85)'
+      dividerColor: 'rgba(255, 255, 255, 0.42)',
+      headerFill: 'rgba(15, 23, 42, 0.28)',
+      qrBoxBg: 'rgba(255, 255, 255, 0.94)',
+      qrLabelColor: '#0f172a',
+      shadowStyle: '0 2rpx 6rpx rgba(0, 0, 0, 0.96), 0 0 12rpx rgba(0, 0, 0, 0.85)'
     };
   }
 
   const darkBgs = [
-    'rgba(11, 19, 43, 0.56)',
-    'rgba(11, 19, 43, 0.84)',
-    'rgba(11, 19, 43, 0.94)'
+    'rgba(11, 19, 43, 0.62)',
+    'rgba(11, 19, 43, 0.86)',
+    'rgba(11, 19, 43, 0.95)'
   ];
   return {
     theme: 'dark',
@@ -853,13 +855,14 @@ function resolveWatermarkTheme(cardTheme, bgAlphaMode, accentHex, antiTamperMode
     borderColor: rawAccent,
     primaryText: '#ffffff',
     secondaryText: '#e2e8f0',
-    mutedText: '#94a3b8',
+    mutedText: '#cbd5e1',
     labelMuted: '#cbd5e1',
     accent: rawAccent,
+    onAccentText: '#0f172a',
     noteColor: '#fde68a',
     envColor: '#a7f3d0',
     antiColor: '#34d399',
-    dividerColor: 'rgba(255, 255, 255, 0.16)',
+    dividerColor: 'rgba(255, 255, 255, 0.18)',
     headerFill: 'rgba(56, 189, 248, 0.22)',
     qrBoxBg: 'rgba(11, 19, 43, 0.92)',
     qrLabelColor: antiTamperMode ? '#34d399' : rawAccent,

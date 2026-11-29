@@ -30,6 +30,7 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCaseGroup
+import androidx.camera.core.ZoomState
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
@@ -46,13 +47,13 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -82,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.Observer
 import com.fast.amapwatermark.ui.*
 import com.fast.amapwatermark.util.*
 import kotlinx.coroutines.Dispatchers
@@ -238,7 +240,16 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
     var countdownJob by remember { mutableStateOf<Job?>(null) }
     var isCapturing by remember { mutableStateOf(false) }
     var zoomRatio by remember { mutableStateOf(1.0f) }
+    var minZoomRatio by remember { mutableStateOf(1.0f) }
     var maxZoomRatio by remember { mutableStateOf(4.0f) }
+    var zoomHudText by remember { mutableStateOf<String?>(null) }
+    var zoomHudTick by remember { mutableStateOf(0) }
+    LaunchedEffect(zoomHudTick) {
+        if (zoomHudTick > 0) {
+            delay(1050)
+            zoomHudText = null
+        }
+    }
     var shutterFlashVisible by remember { mutableStateOf(false) }
     var asyncSamplingBanner by remember { mutableStateOf<String?>(null) }
 
@@ -643,7 +654,8 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
                 imageCaptureRef = imgCapture
 
                 val zoomState = cam.cameraInfo.zoomState.value
-                maxZoomRatio = (zoomState?.maxZoomRatio ?: 4.0f).coerceAtLeast(2.0f)
+                minZoomRatio = (zoomState?.minZoomRatio ?: 1.0f).coerceIn(0.5f, 1.0f)
+                maxZoomRatio = (zoomState?.maxZoomRatio ?: 4.0f).coerceAtLeast(1.5f)
                 zoomRatio = 1.0f
                 try {
                     cam.cameraControl.setZoomRatio(1.0f)
@@ -657,6 +669,33 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
                 Toast.makeText(context, "相机启动异常: ${e.message}", Toast.LENGTH_SHORT).show()
             }
         }, ContextCompat.getMainExecutor(context))
+    }
+
+    // Observe hardware ZoomState LiveData so ultra-wide (<1x) and true maxZoom initialize reliably
+    DisposableEffect(cameraRef, lifecycleOwner) {
+        val cam = cameraRef
+        if (cam == null) {
+            onDispose { }
+        } else {
+            val observer = Observer<ZoomState> { zs ->
+                val minZ = zs.minZoomRatio.coerceIn(0.5f, 1.0f)
+                val maxZ = zs.maxZoomRatio.coerceAtLeast(1.2f)
+                minZoomRatio = minZ
+                maxZoomRatio = maxZ
+                if (zoomRatio < minZ || zoomRatio > maxZ) {
+                    zoomRatio = zs.zoomRatio.coerceIn(minZ, maxZ)
+                }
+            }
+            cam.cameraInfo.zoomState.observe(lifecycleOwner, observer)
+            onDispose {
+                cam.cameraInfo.zoomState.removeObserver(observer)
+            }
+        }
+    }
+
+    LaunchedEffect(isFrontCamera) {
+        zoomRatio = 1.0f
+        zoomHudText = null
     }
 
     // Keep ImageCapture targetRotation aligned with physical deviceOrientation
@@ -1156,58 +1195,103 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
                                     previewViewRef = this
                                 }
                             },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        // Unified top-level Compose gesture overlay above PreviewView for reliable pinch-to-zoom, tap-to-focus, and double-tap
+                        Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .pointerInput(maxZoomRatio) {
+                                .pointerInput(Unit) {
+                                    var lastTapTime = 0L
+                                    var lastTapOffset = Offset.Zero
                                     awaitEachGesture {
-                                        awaitFirstDown(requireUnconsumed = false)
+                                        val down = awaitFirstDown(requireUnconsumed = false)
+                                        val downTime = System.currentTimeMillis()
+                                        val downPos = down.position
+                                        var wasMultiTouch = false
+                                        var movedBeyondSlop = false
+                                        var gestureZoom = zoomRatio
+                                        var lastSentZoom = gestureZoom
+                                        val slop = viewConfiguration.touchSlop
+
                                         do {
                                             val event = awaitPointerEvent()
-                                            val activePointers = event.changes.count { it.pressed }
-                                            if (activePointers >= 2) {
+                                            val pressedCount = event.changes.count { it.pressed }
+                                            if (pressedCount >= 2) {
+                                                if (!wasMultiTouch) {
+                                                    wasMultiTouch = true
+                                                    gestureZoom = zoomRatio
+                                                }
                                                 val zoomChange = event.calculateZoom()
                                                 if (zoomChange != 1.0f && event.calculateCentroidSize(useCurrent = false) > 0f) {
-                                                    val nextZoom = (zoomRatio * zoomChange).coerceIn(1.0f, maxZoomRatio)
-                                                    zoomRatio = nextZoom
-                                                    try {
-                                                        cameraRef?.cameraControl?.setZoomRatio(nextZoom)
-                                                    } catch (_: Exception) {}
+                                                    gestureZoom = (gestureZoom * zoomChange).coerceIn(minZoomRatio, maxZoomRatio)
+                                                    zoomRatio = gestureZoom
+                                                    val r10 = (gestureZoom * 10f).roundToInt() / 10f
+                                                    zoomHudText = if (abs(r10 - r10.roundToInt()) < 0.05f) {
+                                                        "${r10.roundToInt()}x"
+                                                    } else {
+                                                        String.format(Locale.US, "%.1fx", r10)
+                                                    }
+                                                    zoomHudTick++
+                                                    if (abs(gestureZoom - lastSentZoom) >= 0.015f) {
+                                                        lastSentZoom = gestureZoom
+                                                        try {
+                                                            cameraRef?.cameraControl?.setZoomRatio(gestureZoom)
+                                                        } catch (_: Exception) {}
+                                                    }
                                                 }
                                                 event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                            } else if (!wasMultiTouch) {
+                                                event.changes.forEach { ch ->
+                                                    if ((ch.position - downPos).getDistance() > slop) {
+                                                        movedBeyondSlop = true
+                                                    }
+                                                }
                                             }
                                         } while (event.changes.any { it.pressed })
-                                    }
-                                }
-                                .pointerInput(maxZoomRatio) {
-                                    detectTapGestures(
-                                        onDoubleTap = {
-                                            val nextZoom = if (zoomRatio < 1.8f) 2.0f.coerceAtMost(maxZoomRatio) else 1.0f
-                                            zoomRatio = nextZoom
-                                            try {
-                                                cameraRef?.cameraControl?.setZoomRatio(nextZoom)
-                                            } catch (_: Exception) {}
-                                        },
-                                        onTap = { tapOffset ->
+
+                                        val now = System.currentTimeMillis()
+                                        if (!wasMultiTouch && !movedBeyondSlop && (now - downTime) < 320L) {
                                             activeTopInlineMenu = 0
                                             if (showWatermarkSheet) {
                                                 showWatermarkSheet = false
-                                                return@detectTapGestures
-                                            }
-                                            focusPoint = tapOffset
-                                            focusTriggerId++
-                                            val pv = previewViewRef
-                                            val cam = cameraRef
-                                            if (pv != null && cam != null) {
+                                            } else if ((now - lastTapTime) < 280L && (downPos - lastTapOffset).getDistance() < 80f) {
+                                                lastTapTime = 0L
+                                                val targetZ = if (zoomRatio < 1.8f) {
+                                                    2.0f.coerceIn(minZoomRatio, maxZoomRatio)
+                                                } else {
+                                                    1.0f.coerceIn(minZoomRatio, maxZoomRatio)
+                                                }
+                                                zoomRatio = targetZ
+                                                val r10 = (targetZ * 10f).roundToInt() / 10f
+                                                zoomHudText = if (abs(r10 - r10.roundToInt()) < 0.05f) {
+                                                    "${r10.roundToInt()}x"
+                                                } else {
+                                                    String.format(Locale.US, "%.1fx", r10)
+                                                }
+                                                zoomHudTick++
                                                 try {
-                                                    val pt = pv.meteringPointFactory.createPoint(tapOffset.x, tapOffset.y)
-                                                    val action = FocusMeteringAction.Builder(pt, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
-                                                        .setAutoCancelDuration(3, TimeUnit.SECONDS)
-                                                        .build()
-                                                    cam.cameraControl.startFocusAndMetering(action)
+                                                    cameraRef?.cameraControl?.setZoomRatio(targetZ)
                                                 } catch (_: Exception) {}
+                                            } else {
+                                                lastTapTime = now
+                                                lastTapOffset = downPos
+                                                focusPoint = downPos
+                                                focusTriggerId++
+                                                val pv = previewViewRef
+                                                val cam = cameraRef
+                                                if (pv != null && cam != null) {
+                                                    try {
+                                                        val pt = pv.meteringPointFactory.createPoint(downPos.x, downPos.y)
+                                                        val action = FocusMeteringAction.Builder(pt, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+                                                            .setAutoCancelDuration(3, TimeUnit.SECONDS)
+                                                            .build()
+                                                        cam.cameraControl.startFocusAndMetering(action)
+                                                    } catch (_: Exception) {}
+                                                }
                                             }
                                         }
-                                    )
+                                    }
                                 }
                         )
                     } else {
@@ -1395,36 +1479,70 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
                         }
                     }
 
-                    // Right-side translucent frosted lens zoom rail (1x / 1.5x / 2x / 3x)
+                    // Live zoom indicator pill while pinching or tapping zoom presets
+                    if (!isFrontCamera && zoomHudText != null) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 74.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xB80F172A))
+                                .border(0.8.dp, Color(0x4DFFFFFF), RoundedCornerShape(18.dp))
+                                .padding(horizontal = 14.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = zoomHudText ?: "",
+                                color = Color(0xFFFBBF24),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.graphicsLayer { rotationZ = rotationProvider() }
+                            )
+                        }
+                    }
+
+                    // Right-side translucent frosted lens zoom rail (dynamic ultra-wide + 1x / 1.5x / 2x / 3x)
                     if (!isFrontCamera) {
+                        val presets = buildList {
+                            if (minZoomRatio < 0.9f) {
+                                val ultra = ((minZoomRatio * 10f).roundToInt() / 10f).coerceAtLeast(0.5f)
+                                add(ultra to "${ultra}x")
+                            }
+                            add(1.0f to "1x")
+                            add(1.5f to "1.5x")
+                            if (maxZoomRatio >= 1.9f) add(2.0f to "2x")
+                            if (maxZoomRatio >= 2.8f) add(3.0f to "3x")
+                        }
+                        val nearestPreset = presets.minByOrNull { abs(it.first - zoomRatio) }?.first ?: 1.0f
                         Column(
                             modifier = Modifier
                                 .align(if (deviceOrientation == 90) Alignment.CenterStart else Alignment.CenterEnd)
-                                .padding(horizontal = 10.dp)
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(Color(0x52000000))
-                                .border(0.8.dp, Color(0x3DFFFFFF), RoundedCornerShape(22.dp))
-                                .padding(horizontal = 4.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                                .padding(horizontal = 18.dp)
+                                .systemGestureExclusion()
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(Color(0x6E000000))
+                                .border(0.8.dp, Color(0x47FFFFFF), RoundedCornerShape(24.dp))
+                                .padding(horizontal = 5.dp, vertical = 7.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            listOf(1.0f to "1x", 1.5f to "1.5x", 2.0f to "2x", 3.0f to "3x").forEach { (preset, label) ->
-                                val isDisabled = preset > maxZoomRatio + 0.05f
-                                val active = abs(zoomRatio - preset) < 0.2f
+                            presets.forEach { (preset, label) ->
+                                val active = abs(nearestPreset - preset) < 0.05f
                                 Box(
                                     modifier = Modifier
-                                        .size(34.dp)
+                                        .size(width = 42.dp, height = 36.dp)
                                         .graphicsLayer { rotationZ = rotationProvider() }
-                                        .clip(CircleShape)
-                                        .background(
-                                            when {
-                                                active -> Color(0xD938BDF8)
-                                                else -> Color(0x3D0F172A)
-                                            }
-                                        )
-                                        .clickable(enabled = !isDisabled) {
-                                            val targetZ = preset.coerceIn(1.0f, maxZoomRatio)
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(if (active) Color(0xEB38BDF8) else Color(0x470F172A))
+                                        .clickable {
+                                            val targetZ = preset.coerceIn(minZoomRatio, maxZoomRatio)
                                             zoomRatio = targetZ
+                                            val r10 = (targetZ * 10f).roundToInt() / 10f
+                                            zoomHudText = if (abs(r10 - r10.roundToInt()) < 0.05f) {
+                                                "${r10.roundToInt()}x"
+                                            } else {
+                                                String.format(Locale.US, "%.1fx", r10)
+                                            }
+                                            zoomHudTick++
                                             try {
                                                 cameraRef?.cameraControl?.setZoomRatio(targetZ)
                                             } catch (_: Exception) {}
@@ -1433,8 +1551,8 @@ fun ProWatermarkCameraScreen(locationManager: FastLocationManager) {
                                 ) {
                                     Text(
                                         text = label,
-                                        color = if (active) Color(0xFF041322) else if (isDisabled) Color(0x55FFFFFF) else Color(0xEBFFFFFF),
-                                        fontSize = 10.5.sp,
+                                        color = if (active) Color(0xFF041322) else Color(0xF2FFFFFF),
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }

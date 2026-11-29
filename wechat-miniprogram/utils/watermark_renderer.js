@@ -151,10 +151,10 @@ function drawCanvasWatermarkAndQr(ctx, w, h, cfg) {
       ctx.shadowOffsetY = 0;
       return;
     }
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
-    ctx.shadowBlur = Math.round(10 * scaleFactor);
+    ctx.shadowColor = isClean ? 'rgba(0, 0, 0, 0.90)' : 'rgba(0, 0, 0, 0.78)';
+    ctx.shadowBlur = Math.round((isClean ? 14 : 10) * scaleFactor);
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = Math.round(2 * scaleFactor);
+    ctx.shadowOffsetY = Math.round((isClean ? 2.5 : 2) * scaleFactor);
   };
   const clearShadow = () => {
     ctx.shadowColor = 'transparent';
@@ -181,8 +181,8 @@ function drawCanvasWatermarkAndQr(ctx, w, h, cfg) {
     let curY = h - Math.round(40 * scaleFactor);
 
     ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
-    ctx.shadowBlur = Math.round(10 * scaleFactor);
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.82)';
+    ctx.shadowBlur = Math.round(12 * scaleFactor);
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = Math.round(2 * scaleFactor);
 
@@ -235,16 +235,16 @@ function drawCanvasWatermarkAndQr(ctx, w, h, cfg) {
         ctx.lineWidth = 1.5 * scaleFactor;
         ctx.stroke();
       } else {
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
-        ctx.shadowBlur = Math.round(10 * scaleFactor);
-        ctx.shadowOffsetY = Math.round(2 * scaleFactor);
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.88)';
+        ctx.shadowBlur = Math.round(14 * scaleFactor);
+        ctx.shadowOffsetY = Math.round(2.5 * scaleFactor);
       }
       ctx.fillStyle = isClean ? '#ffffff' : accentColor;
       ctx.textAlign = 'center';
       ctx.fillText(clippedCoord, cx, curY);
       curY -= Math.round(48 * fScale);
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
-      ctx.shadowBlur = Math.round(10 * scaleFactor);
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.82)';
+      ctx.shadowBlur = Math.round(12 * scaleFactor);
       ctx.shadowOffsetY = Math.round(2 * scaleFactor);
     }
     if (cfg.showTime || cfg.showLoc) {
@@ -263,47 +263,48 @@ function drawCanvasWatermarkAndQr(ctx, w, h, cfg) {
     }
     ctx.restore();
   } else if (cfg.styleTemplate === 1) {
+    // 模板 1：现代流式巡检卡片（左竖条 + 大时钟 + 胶囊标签，无内分割线）
     const margin = Math.round(28 * scaleFactor);
     const boxW = Math.min(
       w - margin * 2 - (showQrNow ? Math.round(162 * scaleFactor) : 0),
       isLandscape ? landscapeCardCap : Math.round((showQrNow ? 866 : 1024) * scaleFactor)
     );
     const boxLeft = placeCardRight ? w - boxW - margin : margin;
-    const padX = Math.round(24 * scaleFactor);
+    const padX = Math.round(20 * scaleFactor);
     const padY = Math.round(18 * scaleFactor);
-    const headerH = Math.round(44 * fScale);
-    const lineGap = Math.round(36 * fScale);
-    const textStartX = boxLeft + padX;
-    const maxTextW = Math.max(120, boxW - padX * 2);
+    const stripeW = Math.round(8 * scaleFactor);
+    const stripeGap = Math.round(16 * scaleFactor);
+    const textStartX = boxLeft + padX + stripeW + stripeGap;
+    const maxTextW = Math.max(120, boxLeft + boxW - padX - textStartX);
+    const heroH = Math.round(54 * fScale);
+    const lineGap = Math.round(33 * fScale);
 
-    const rowFontPx = Math.round((cfg.useDms ? 20 : 22) * fScale);
-    ctx.font = `bold ${rowFontPx}px monospace`;
-    const rows = [];
-    if (cfg.showCoords) rows.push(['经纬', coordLine, accentColor]);
+    const rowFontPx = Math.round((cfg.useDms ? 19.5 : 21) * fScale);
+    const flowLines = [];
     if (cfg.showLoc) {
-      const prefixW = ctx.measureText('点位：').width;
-      const wrappedPoi = wrapCanvasTextTwoLines(ctx, cleanPoi, maxTextW - prefixW);
-      if (wrappedPoi.length > 0) rows.push(['点位', wrappedPoi[0], pal.primaryText]);
-      if (wrappedPoi.length > 1 && wrappedPoi[1]) rows.push(['续名', wrappedPoi[1], pal.secondaryText]);
+      ctx.font = `bold ${Math.round(25 * fScale)}px sans-serif`;
+      const wrappedPoi = wrapCanvasTextTwoLines(ctx, cleanPoi, maxTextW);
+      if (wrappedPoi.length > 0) flowLines.push({ text: wrappedPoi[0], color: pal.primaryText, font: `bold ${Math.round(25 * fScale)}px sans-serif`, step: Math.round(36 * fScale) });
+      if (wrappedPoi.length > 1 && wrappedPoi[1]) flowLines.push({ text: wrappedPoi[1], color: pal.secondaryText, font: `bold ${Math.round(22 * fScale)}px sans-serif`, step: Math.round(32 * fScale) });
     }
-    if (cfg.showAddress && cfg.fullAddr) rows.push(['地址', cfg.fullAddr, pal.secondaryText]);
-    if (envLine) rows.push(['环境', envLine, pal.envColor]);
-    if (cfg.showTime) rows.push(['时间', `${cfg.fullTs} ${weekPart}`, pal.secondaryText]);
-    if (cfg.showNote && cfg.note) rows.push(['备注', cfg.note, pal.noteColor]);
+    if (cfg.showCoords) flowLines.push({ text: coordLine, color: accentColor, font: `bold ${rowFontPx}px monospace`, step: lineGap });
+    if (cfg.showAddress && cfg.fullAddr) flowLines.push({ text: cfg.fullAddr, color: pal.secondaryText, font: `normal ${rowFontPx}px sans-serif`, step: lineGap });
+    if (envLine) flowLines.push({ text: envLine, color: pal.envColor, font: `bold ${rowFontPx}px monospace`, step: lineGap });
+    if (cfg.showNote && cfg.note) flowLines.push({ text: `备注：${cfg.note}`, color: pal.noteColor, font: `bold ${rowFontPx}px sans-serif`, step: lineGap });
     if (cfg.antiTamperMode && sigHash) {
-      rows.push(['防伪', `SHA256:${sigHash.slice(0, 12)} (${timeBadge})`, pal.antiColor]);
+      flowLines.push({ text: `SHA256:${sigHash.slice(0, 12)} · ${timeBadge}`, color: pal.antiColor, font: `bold ${Math.round(19 * fScale)}px monospace`, step: lineGap });
     } else if (cfg.offlinePending) {
-      rows.push(['状态', '离线拍摄 · 待联网补签授时', '#f59e0b']);
+      flowLines.push({ text: '离线拍摄 · 待联网补签授时', color: '#f59e0b', font: `bold ${rowFontPx}px sans-serif`, step: lineGap });
     }
 
-    const contentH = headerH + rows.length * lineGap;
-    const boxH = padY * 2 + contentH;
+    const linesH = flowLines.reduce((acc, item) => acc + item.step, 0);
+    const boxH = padY * 2 + heroH + Math.max(lineGap, linesH);
     const boxTop = h - boxH - margin;
 
     ctx.save();
     if (!isClean) {
       ctx.fillStyle = cardBg;
-      drawRoundedRect(ctx, boxLeft, boxTop, boxW, boxH, 18 * scaleFactor);
+      drawRoundedRect(ctx, boxLeft, boxTop, boxW, boxH, 20 * scaleFactor);
       ctx.fill();
       ctx.strokeStyle = pal.borderColor;
       ctx.lineWidth = (isLight ? 1.5 : 2) * scaleFactor;
@@ -312,35 +313,74 @@ function drawCanvasWatermarkAndQr(ctx, w, h, cfg) {
       applyShadow();
     }
 
+    // 左侧贯通彩色竖条
+    clearShadow();
     ctx.fillStyle = accentColor;
-    ctx.fillRect(boxLeft + padX, boxTop + padY, 8 * scaleFactor, 26 * fScale);
-    ctx.fillStyle = pal.primaryText;
-    ctx.font = `bold ${Math.round(25 * fScale)}px sans-serif`;
+    drawRoundedRect(ctx, boxLeft + padX, boxTop + padY, stripeW, boxH - padY * 2, stripeW / 2);
+    ctx.fill();
+    if (isClean) applyShadow();
+
+    // 右上胶囊徽章（防伪已锁 / 坐标系）
+    const pillText = cfg.antiTamperMode ? '防伪已锁' : resolved.tag;
+    const pillW = Math.round(98 * fScale);
+    const pillH = Math.round(30 * fScale);
+    const pillX = boxLeft + boxW - padX - pillW;
+    const pillY = boxTop + padY + 4 * scaleFactor;
+    if (!isClean) {
+      ctx.fillStyle = cfg.antiTamperMode ? pal.antiColor : accentColor;
+      drawRoundedRect(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+      ctx.fill();
+      ctx.fillStyle = cfg.antiTamperMode ? '#0f172a' : (pal.onAccentText || '#0f172a');
+    } else {
+      clearShadow();
+      ctx.strokeStyle = cfg.antiTamperMode ? pal.antiColor : accentColor;
+      ctx.lineWidth = 1.6 * scaleFactor;
+      drawRoundedRect(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+      ctx.stroke();
+      applyShadow();
+      ctx.fillStyle = cfg.antiTamperMode ? pal.antiColor : accentColor;
+    }
+    ctx.font = `bold ${Math.round(16 * fScale)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(pillText, pillX + pillW / 2, pillY + Math.round(21 * fScale));
+    if (isClean) applyShadow();
+
+    // 顶部大时钟 + 标题/日期
+    let metaX = textStartX;
     ctx.textAlign = 'left';
-    const titleStr = `${cfg.customTitle || '现场点位核验'} · ${cfg.antiTamperMode ? timeBadge : resolved.tag}`;
+    if (cfg.showTime) {
+      ctx.fillStyle = pal.primaryText;
+      ctx.font = `bold ${Math.round(44 * fScale)}px monospace`;
+      const hmStr = cfg.hm || '09:00';
+      ctx.fillText(hmStr, textStartX, boxTop + padY + Math.round(40 * fScale));
+      metaX += ctx.measureText(hmStr).width + 14 * scaleFactor;
+    }
+    const metaAvailW = Math.max(60, pillX - metaX - 10 * scaleFactor);
+    ctx.fillStyle = accentColor;
+    ctx.font = `bold ${Math.round(21 * fScale)}px sans-serif`;
     ctx.fillText(
-      ellipsizeCanvasText(ctx, titleStr, boxW - padX * 2 - 24 * scaleFactor),
-      boxLeft + padX + 18 * scaleFactor,
-      boxTop + padY + 23 * fScale
+      ellipsizeCanvasText(ctx, cfg.customTitle || '现场点位核验', metaAvailW),
+      metaX,
+      boxTop + padY + Math.round(20 * fScale)
     );
-
-    ctx.strokeStyle = pal.dividerColor;
-    ctx.lineWidth = 1.2 * scaleFactor;
-    ctx.beginPath();
-    ctx.moveTo(boxLeft + padX, boxTop + padY + headerH - 8 * scaleFactor);
-    ctx.lineTo(boxLeft + boxW - padX, boxTop + padY + headerH - 8 * scaleFactor);
-    ctx.stroke();
-
-    ctx.font = `bold ${rowFontPx}px monospace`;
-    ctx.textAlign = 'left';
-    rows.forEach((r, idx) => {
-      const y = boxTop + padY + headerH + (idx + 0.78) * lineGap;
-      const prefix = r[0] + '：';
+    if (cfg.showTime) {
       ctx.fillStyle = pal.labelMuted;
-      ctx.fillText(prefix, textStartX, y);
-      const pw = ctx.measureText(prefix).width;
-      ctx.fillStyle = r[2];
-      ctx.fillText(ellipsizeCanvasText(ctx, r[1], maxTextW - pw), textStartX + pw, y);
+      ctx.font = `bold ${Math.round(17.5 * fScale)}px sans-serif`;
+      ctx.fillText(
+        ellipsizeCanvasText(ctx, cfg.dateWeek || '', metaAvailW),
+        metaX,
+        boxTop + padY + Math.round(42 * fScale)
+      );
+    }
+
+    // 流式无网格正文
+    let curY = boxTop + padY + heroH;
+    flowLines.forEach(item => {
+      curY += item.step * 0.76;
+      ctx.font = item.font;
+      ctx.fillStyle = item.color;
+      ctx.fillText(ellipsizeCanvasText(ctx, item.text, maxTextW), textStartX, curY);
+      curY += item.step * 0.24;
     });
     ctx.restore();
   } else if (cfg.styleTemplate === 2) {
@@ -483,6 +523,7 @@ function drawCanvasWatermarkAndQr(ctx, w, h, cfg) {
     }
     ctx.restore();
   } else if (cfg.styleTemplate === 4) {
+    // 模板 4：外业标准台账（实色表头 + 严格十字表格线 + 表头列底纹）
     const margin = Math.round(28 * scaleFactor);
     const boxW = Math.min(
       w - margin * 2 - (showQrNow ? Math.round(162 * scaleFactor) : 0),
@@ -490,12 +531,12 @@ function drawCanvasWatermarkAndQr(ctx, w, h, cfg) {
     );
     const boxLeft = placeCardRight ? w - boxW - margin : margin;
     const rows = [];
-    if (cfg.showCoords) rows.push(['经纬坐标', coordLine, accentColor]);
+    if (cfg.showTime) rows.push(['记录时间', `${cfg.fullTs} ${weekPart}`, pal.primaryText]);
     if (cfg.showLoc) {
       const locVal = cfg.showAddress && cfg.fullAddr ? `${cleanPoi} · ${cfg.fullAddr}` : cleanPoi;
       rows.push(['实拍点位', locVal, pal.primaryText]);
     }
-    if (cfg.showTime) rows.push(['记录时间', `${cfg.fullTs} ${weekPart}`, pal.primaryText]);
+    if (cfg.showCoords) rows.push(['经纬坐标', coordLine, accentColor]);
     if (envLine) rows.push(['高程方位', envLine, pal.envColor]);
     if (cfg.showNote && cfg.note) rows.push(['现场备注', cfg.note, pal.noteColor]);
     if (cfg.antiTamperMode && sigHash) {
@@ -504,40 +545,59 @@ function drawCanvasWatermarkAndQr(ctx, w, h, cfg) {
       rows.push(['授时状态', '离线待补签', '#f59e0b']);
     }
 
-    const headerH = Math.round(44 * fScale);
+    const headerH = Math.round(46 * fScale);
     const rowH = Math.round(39 * fScale);
-    const boxH = headerH + rows.length * rowH;
+    const boxH = headerH + Math.max(1, rows.length) * rowH;
     const boxTop = h - boxH - margin;
+    const colSplit = boxLeft + Math.round(134 * fScale);
+    const radius = 6 * scaleFactor;
 
     ctx.save();
     if (!isClean) {
       ctx.fillStyle = cardBg;
-      drawRoundedRect(ctx, boxLeft, boxTop, boxW, boxH, 14 * scaleFactor);
+      drawRoundedRect(ctx, boxLeft, boxTop, boxW, boxH, radius);
       ctx.fill();
+
+      // 实色填满表头栏
+      ctx.save();
+      drawRoundedRect(ctx, boxLeft, boxTop, boxW, boxH, radius);
+      ctx.clip();
+      ctx.fillStyle = accentColor;
+      ctx.fillRect(boxLeft, boxTop, boxW, headerH);
       ctx.fillStyle = pal.headerFill;
-      drawRoundedRect(ctx, boxLeft, boxTop, boxW, headerH, 14 * scaleFactor);
-      ctx.fill();
+      ctx.fillRect(boxLeft, boxTop + headerH, colSplit - boxLeft, boxH - headerH);
+      ctx.restore();
+
       ctx.strokeStyle = pal.borderColor;
-      ctx.lineWidth = (isLight ? 1.5 : 2) * scaleFactor;
-      drawRoundedRect(ctx, boxLeft, boxTop, boxW, boxH, 14 * scaleFactor);
+      ctx.lineWidth = (isLight ? 1.8 : 2) * scaleFactor;
+      drawRoundedRect(ctx, boxLeft, boxTop, boxW, boxH, radius);
       ctx.stroke();
     } else {
+      ctx.fillStyle = pal.headerFill;
+      ctx.fillRect(boxLeft, boxTop, boxW, headerH);
       applyShadow();
     }
 
+    clearShadow();
     ctx.textAlign = 'left';
-    ctx.fillStyle = pal.primaryText;
+    ctx.fillStyle = isClean ? pal.primaryText : (pal.onAccentText || '#0f172a');
+    if (isClean) applyShadow();
     ctx.font = `bold ${Math.round(23 * fScale)}px sans-serif`;
-    const titleStr = `${cfg.customTitle || '外业定点巡检台账'} · ${cfg.antiTamperMode ? timeBadge : resolved.tag}`;
+    const leftTitle = cfg.customTitle || '外业定点巡检台账';
+    const rightTag = cfg.antiTamperMode ? timeBadge : resolved.tag;
     ctx.fillText(
-      ellipsizeCanvasText(ctx, titleStr, boxW - 28 * scaleFactor),
+      ellipsizeCanvasText(ctx, leftTitle, boxW - 140 * scaleFactor),
       boxLeft + 14 * scaleFactor,
-      boxTop + Math.round(30 * fScale)
+      boxTop + Math.round(31 * fScale)
     );
+    ctx.textAlign = 'right';
+    ctx.font = `bold ${Math.round(18 * fScale)}px monospace`;
+    ctx.fillText(`[${rightTag}]`, boxLeft + boxW - 14 * scaleFactor, boxTop + Math.round(30 * fScale));
+    ctx.textAlign = 'left';
+    if (isClean) applyShadow();
 
-    const colSplit = boxLeft + Math.round(130 * fScale);
     ctx.strokeStyle = pal.dividerColor;
-    ctx.lineWidth = 1.2 * scaleFactor;
+    ctx.lineWidth = 1.3 * scaleFactor;
     ctx.beginPath();
     ctx.moveTo(boxLeft, boxTop + headerH);
     ctx.lineTo(boxLeft + boxW, boxTop + headerH);
@@ -547,7 +607,6 @@ function drawCanvasWatermarkAndQr(ctx, w, h, cfg) {
 
     const maxValW = boxLeft + boxW - colSplit - 22 * scaleFactor;
     const valFontPx = Math.round((cfg.useDms ? 19.5 : 21) * fScale);
-    ctx.font = `bold ${valFontPx}px monospace`;
     rows.forEach((r, idx) => {
       const ty = boxTop + headerH + idx * rowH;
       if (idx > 0) {
@@ -556,10 +615,12 @@ function drawCanvasWatermarkAndQr(ctx, w, h, cfg) {
         ctx.lineTo(boxLeft + boxW, ty);
         ctx.stroke();
       }
+      ctx.font = `bold ${Math.round(19 * fScale)}px sans-serif`;
       ctx.fillStyle = accentColor;
-      ctx.fillText(r[0], boxLeft + 14 * scaleFactor, ty + Math.round(rowH * 0.68));
+      ctx.fillText(r[0], boxLeft + 14 * scaleFactor, ty + Math.round(rowH * 0.67));
+      ctx.font = `bold ${valFontPx}px monospace`;
       ctx.fillStyle = r[2];
-      ctx.fillText(ellipsizeCanvasText(ctx, r[1], maxValW), colSplit + 12 * scaleFactor, ty + Math.round(rowH * 0.68));
+      ctx.fillText(ellipsizeCanvasText(ctx, r[1], maxValW), colSplit + 12 * scaleFactor, ty + Math.round(rowH * 0.67));
     });
     ctx.restore();
   } else if (cfg.styleTemplate === 5) {
@@ -598,16 +659,18 @@ function drawCanvasWatermarkAndQr(ctx, w, h, cfg) {
       applyShadow();
     }
 
-    // Badge "打卡"
+    // Badge "打卡"（实色胶囊关闭文字阴影，确保浅色深强调色上高对比）
     const badgeW = Math.round(76 * fScale);
     const badgeH = Math.round(40 * fScale);
+    clearShadow();
     ctx.fillStyle = accentColor;
     drawRoundedRect(ctx, boxLeft + padX, boxTop + padY + 4 * scaleFactor, badgeW, badgeH, 10 * scaleFactor);
     ctx.fill();
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = pal.onAccentText || '#0f172a';
     ctx.font = `bold ${Math.round(22 * fScale)}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.fillText('打卡', boxLeft + padX + badgeW / 2, boxTop + padY + Math.round(32 * fScale));
+    if (isClean) applyShadow();
 
     let clockOffsetX = boxLeft + padX + badgeW + 14 * scaleFactor;
     ctx.textAlign = 'left';
@@ -650,78 +713,154 @@ function drawCanvasWatermarkAndQr(ctx, w, h, cfg) {
     });
     ctx.restore();
   } else if (cfg.styleTemplate === 6) {
-    // 模板 6：执法取证双框核验单
+    // 模板 6：执法取证双栏权威印章审计卡
     const margin = Math.round(28 * scaleFactor);
     const boxW = Math.min(
       w - margin * 2 - (showQrNow ? Math.round(162 * scaleFactor) : 0),
       isLandscape ? landscapeCardCap : Math.round((showQrNow ? 866 : 1000) * scaleFactor)
     );
     const boxLeft = placeCardRight ? w - boxW - margin : margin;
-    const padX = Math.round(20 * scaleFactor);
-    const headerH = Math.round(50 * fScale);
-    const lineGap = Math.round(34 * fScale);
+    const padX = Math.round(16 * scaleFactor);
+    const headerH = Math.round(46 * fScale);
+    const auditH = Math.round(36 * fScale);
+    const lineGap = Math.round(31 * fScale);
+    const leftColW = Math.min(Math.round(boxW * 0.34), Math.round(236 * fScale));
+    const colSplitX = boxLeft + leftColW;
 
-    const rows = [];
-    if (cfg.showTime) rows.push(['时间', `${cfg.fullTs} ${weekPart}`, pal.primaryText]);
-    if (cfg.showCoords) rows.push(['经纬', coordLine, accentColor]);
-    if (cfg.showLoc) rows.push(['地点', cfg.showAddress && cfg.fullAddr ? `${cleanPoi} · ${cfg.fullAddr}` : cleanPoi, pal.primaryText]);
-    if (envLine) rows.push(['传感', envLine, pal.envColor]);
-    if (cfg.showNote && cfg.note) rows.push(['事项', cfg.note, pal.noteColor]);
-    if (antiLine) rows.push(['存证', antiLine, pal.antiColor]);
+    const rightRows = [];
+    if (cfg.showLoc) rightRows.push(['地点', cleanPoi, pal.primaryText]);
+    if (cfg.showCoords) rightRows.push(['经纬', coordLine, accentColor]);
+    if (cfg.showAddress && cfg.fullAddr) rightRows.push(['详址', cfg.fullAddr, pal.secondaryText]);
+    if (envLine) rightRows.push(['传感', envLine, pal.envColor]);
+    if (cfg.showNote && cfg.note) rightRows.push(['事项', cfg.note, pal.noteColor]);
+    if (rightRows.length === 0) rightRows.push(['点位', cleanPoi, pal.primaryText]);
 
-    const boxH = headerH + Math.max(1, rows.length) * lineGap + Math.round(22 * scaleFactor);
+    const leftMinH = Math.round(118 * fScale);
+    const rightMinH = Math.round(20 * scaleFactor) + rightRows.length * lineGap;
+    const colsH = Math.max(leftMinH, rightMinH);
+    const boxH = headerH + colsH + auditH;
     const boxTop = h - boxH - margin;
+    const sealColor = cfg.antiTamperMode ? pal.antiColor : accentColor;
 
     ctx.save();
     if (!isClean) {
       ctx.fillStyle = cardBg;
-      drawRoundedRect(ctx, boxLeft, boxTop, boxW, boxH, 12 * scaleFactor);
+      drawRoundedRect(ctx, boxLeft, boxTop, boxW, boxH, 10 * scaleFactor);
       ctx.fill();
+
+      ctx.save();
+      drawRoundedRect(ctx, boxLeft, boxTop, boxW, boxH, 10 * scaleFactor);
+      ctx.clip();
       ctx.fillStyle = pal.headerFill;
-      drawRoundedRect(ctx, boxLeft, boxTop, boxW, headerH, 12 * scaleFactor);
-      ctx.fill();
-      ctx.strokeStyle = pal.borderColor;
-      ctx.lineWidth = 2.4 * scaleFactor;
-      drawRoundedRect(ctx, boxLeft, boxTop, boxW, boxH, 12 * scaleFactor);
+      ctx.fillRect(boxLeft, boxTop, boxW, headerH);
+      ctx.fillRect(boxLeft, boxTop + boxH - auditH, boxW, auditH);
+      ctx.restore();
+
+      // 外双框线
+      ctx.strokeStyle = sealColor;
+      ctx.lineWidth = 2.2 * scaleFactor;
+      drawRoundedRect(ctx, boxLeft, boxTop, boxW, boxH, 10 * scaleFactor);
+      ctx.stroke();
+      ctx.strokeStyle = pal.dividerColor;
+      ctx.lineWidth = 1.0 * scaleFactor;
+      drawRoundedRect(
+        ctx,
+        boxLeft + 4 * scaleFactor,
+        boxTop + 4 * scaleFactor,
+        boxW - 8 * scaleFactor,
+        boxH - 8 * scaleFactor,
+        7 * scaleFactor
+      );
       ctx.stroke();
     } else {
       applyShadow();
     }
 
-    const sealText = cfg.antiTamperMode ? '防伪存证' : resolved.tag;
-    const sealW = Math.round(108 * fScale);
+    // 顶部警示圆点 + 标题 + 坐标系标签
+    ctx.fillStyle = sealColor;
+    ctx.beginPath();
+    ctx.arc(boxLeft + padX + 5 * scaleFactor, boxTop + headerH / 2, 5 * scaleFactor, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.fillStyle = pal.primaryText;
-    ctx.font = `bold ${Math.round(23.5 * fScale)}px sans-serif`;
+    ctx.font = `bold ${Math.round(22 * fScale)}px sans-serif`;
     ctx.textAlign = 'left';
     ctx.fillText(
-      ellipsizeCanvasText(ctx, cfg.customTitle || '现场执法取证', boxW - padX * 2 - sealW - 14 * scaleFactor),
-      boxLeft + padX,
-      boxTop + Math.round(33 * fScale)
+      ellipsizeCanvasText(ctx, cfg.customTitle || '现场执法取证', boxW - padX * 2 - 110 * scaleFactor),
+      boxLeft + padX + 16 * scaleFactor,
+      boxTop + Math.round(headerH * 0.67)
     );
+    ctx.fillStyle = sealColor;
+    ctx.font = `bold ${Math.round(18 * fScale)}px monospace`;
+    ctx.textAlign = 'right';
+    ctx.fillText(`[${resolved.tag}]`, boxLeft + boxW - padX, boxTop + Math.round(headerH * 0.66));
 
-    const sealColor = cfg.antiTamperMode ? pal.antiColor : accentColor;
+    // 分隔线
+    ctx.strokeStyle = pal.dividerColor;
+    ctx.lineWidth = 1.1 * scaleFactor;
+    ctx.beginPath();
+    ctx.moveTo(boxLeft, boxTop + headerH);
+    ctx.lineTo(boxLeft + boxW, boxTop + headerH);
+    ctx.moveTo(colSplitX, boxTop + headerH);
+    ctx.lineTo(colSplitX, boxTop + headerH + colsH);
+    ctx.moveTo(boxLeft, boxTop + headerH + colsH);
+    ctx.lineTo(boxLeft + boxW, boxTop + headerH + colsH);
+    ctx.stroke();
+
+    // 左栏：大时钟 + 日期 + 双线权威印章框
+    const leftCenterX = boxLeft + leftColW / 2;
+    ctx.textAlign = 'center';
+    if (cfg.showTime) {
+      ctx.fillStyle = pal.primaryText;
+      ctx.font = `bold ${Math.round(38 * fScale)}px monospace`;
+      ctx.fillText(cfg.hm || '09:00', leftCenterX, boxTop + headerH + Math.round(42 * fScale));
+      ctx.fillStyle = pal.secondaryText;
+      ctx.font = `bold ${Math.round(16 * fScale)}px sans-serif`;
+      const dateStr = cfg.fullTs ? cfg.fullTs.split(' ')[0] : '';
+      ctx.fillText(`${dateStr} ${weekPart}`.trim(), leftCenterX, boxTop + headerH + Math.round(64 * fScale));
+    }
+    const stampW = Math.min(leftColW - 24 * scaleFactor, Math.round(140 * fScale));
+    const stampH = Math.round(32 * fScale);
+    const stampX = leftCenterX - stampW / 2;
+    const stampY = boxTop + headerH + colsH - stampH - Math.round(14 * scaleFactor);
     ctx.strokeStyle = sealColor;
-    ctx.lineWidth = 1.4 * scaleFactor;
-    drawRoundedRect(ctx, boxLeft + boxW - padX - sealW, boxTop + Math.round(10 * fScale), sealW, Math.round(30 * fScale), 6 * scaleFactor);
+    ctx.lineWidth = 1.6 * scaleFactor;
+    drawRoundedRect(ctx, stampX, stampY, stampW, stampH, 4 * scaleFactor);
+    ctx.stroke();
+    ctx.lineWidth = 0.8 * scaleFactor;
+    drawRoundedRect(ctx, stampX + 3 * scaleFactor, stampY + 3 * scaleFactor, stampW - 6 * scaleFactor, stampH - 6 * scaleFactor, 3 * scaleFactor);
     ctx.stroke();
     ctx.fillStyle = sealColor;
-    ctx.font = `bold ${Math.round(17 * fScale)}px monospace`;
-    ctx.textAlign = 'center';
-    ctx.fillText(sealText, boxLeft + boxW - padX - sealW / 2, boxTop + Math.round(31 * fScale));
+    ctx.font = `bold ${Math.round(17 * fScale)}px sans-serif`;
+    ctx.fillText(cfg.antiTamperMode ? '防伪已锁' : '现场取证', leftCenterX, stampY + Math.round(22 * fScale));
 
+    // 右栏：取证字段行
     ctx.textAlign = 'left';
-    const rowFontPx = Math.round((cfg.useDms ? 19.5 : 21) * fScale);
+    const rowFontPx = Math.round((cfg.useDms ? 18.5 : 20) * fScale);
     ctx.font = `bold ${rowFontPx}px monospace`;
-    const maxTextW = Math.max(120, boxW - padX * 2);
-    rows.forEach((r, idx) => {
-      const y = boxTop + headerH + Math.round(8 * scaleFactor) + (idx + 0.72) * lineGap;
+    const rightStartX = colSplitX + Math.round(14 * scaleFactor);
+    const maxTextW = Math.max(100, boxLeft + boxW - rightStartX - padX);
+    rightRows.forEach((r, idx) => {
+      const y = boxTop + headerH + Math.round(12 * scaleFactor) + (idx + 0.72) * lineGap;
       const prefix = r[0] + '：';
       ctx.fillStyle = pal.labelMuted;
-      ctx.fillText(prefix, boxLeft + padX, y);
+      ctx.fillText(prefix, rightStartX, y);
       const pw = ctx.measureText(prefix).width;
       ctx.fillStyle = r[2];
-      ctx.fillText(ellipsizeCanvasText(ctx, r[1], maxTextW - pw), boxLeft + padX + pw, y);
+      ctx.fillText(ellipsizeCanvasText(ctx, r[1], maxTextW - pw), rightStartX + pw, y);
     });
+
+    // 底部审计指纹条
+    const auditText = antiLine
+      ? (sigHash ? `SHA256:${sigHash.slice(0, 14)} · ${timeBadge}` : antiLine)
+      : `高德标准存证 · ${cfg.fullTs || ''}`;
+    ctx.fillStyle = cfg.antiTamperMode ? pal.antiColor : pal.secondaryText;
+    ctx.font = `bold ${Math.round(17.5 * fScale)}px monospace`;
+    ctx.fillText(
+      ellipsizeCanvasText(ctx, auditText, boxW - padX * 2),
+      boxLeft + padX,
+      boxTop + boxH - Math.round(12 * fScale)
+    );
     ctx.restore();
   } else {
     // 模板 7：极简角落角标

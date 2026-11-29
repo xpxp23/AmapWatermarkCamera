@@ -471,7 +471,8 @@ object WatermarkRenderer {
         val dividerColor: Int,
         val headerFill: Int,
         val qrBoxBg: Int,
-        val qrCaptionColor: Int
+        val qrCaptionColor: Int,
+        val onAccentText: Int = Color.rgb(15, 23, 42)
     )
 
     fun resolveThemePalette(cfg: WatermarkConfig): ThemePalette {
@@ -483,26 +484,27 @@ object WatermarkRenderer {
         if (theme == "light") {
             val lightAccent = LIGHT_ACCENT_COLORS.getOrElse(cfg.accentColorIndex) { LIGHT_ACCENT_COLORS[0] }
             val alpha = when {
-                cfg.bgAlpha < 150 -> 196
-                cfg.bgAlpha > 215 -> 247
-                else -> 232
+                cfg.bgAlpha < 150 -> 218
+                cfg.bgAlpha > 215 -> 248
+                else -> 238
             }
             return ThemePalette(
                 theme = "light",
                 cardBg = Color.argb(alpha, 255, 255, 255),
                 hasBorder = true,
-                borderColor = Color.argb(145, Color.red(lightAccent), Color.green(lightAccent), Color.blue(lightAccent)),
-                primaryText = Color.rgb(17, 24, 39),
-                secondaryText = Color.rgb(55, 65, 81),
-                mutedText = Color.rgb(107, 114, 128),
+                borderColor = Color.argb(175, Color.red(lightAccent), Color.green(lightAccent), Color.blue(lightAccent)),
+                primaryText = Color.rgb(15, 23, 42),
+                secondaryText = Color.rgb(30, 41, 59),
+                mutedText = Color.rgb(51, 65, 85),
                 accent = lightAccent,
                 noteColor = Color.rgb(180, 83, 9),
                 envColor = Color.rgb(4, 120, 87),
-                antiColor = Color.rgb(5, 150, 105),
-                dividerColor = Color.argb(32, 15, 23, 42),
-                headerFill = Color.argb(24, Color.red(lightAccent), Color.green(lightAccent), Color.blue(lightAccent)),
-                qrBoxBg = Color.argb(245, 255, 255, 255),
-                qrCaptionColor = if (cfg.antiTamperMode) Color.rgb(5, 150, 105) else lightAccent
+                antiColor = Color.rgb(4, 120, 87),
+                dividerColor = Color.argb(56, 15, 23, 42),
+                headerFill = Color.argb(34, Color.red(lightAccent), Color.green(lightAccent), Color.blue(lightAccent)),
+                qrBoxBg = Color.argb(248, 255, 255, 255),
+                qrCaptionColor = if (cfg.antiTamperMode) Color.rgb(4, 120, 87) else lightAccent,
+                onAccentText = Color.WHITE
             )
         }
         if (theme == "clean") {
@@ -512,34 +514,36 @@ object WatermarkRenderer {
                 hasBorder = false,
                 borderColor = Color.TRANSPARENT,
                 primaryText = Color.WHITE,
-                secondaryText = Color.rgb(241, 245, 249),
-                mutedText = Color.rgb(226, 232, 240),
+                secondaryText = Color.WHITE,
+                mutedText = Color.rgb(248, 250, 252),
                 accent = rawAccent,
-                noteColor = Color.rgb(253, 230, 138),
-                envColor = Color.rgb(167, 243, 208),
+                noteColor = Color.rgb(253, 224, 71),
+                envColor = Color.rgb(110, 231, 183),
                 antiColor = Color.rgb(52, 211, 153),
-                dividerColor = Color.argb(72, 255, 255, 255),
-                headerFill = Color.TRANSPARENT,
-                qrBoxBg = Color.argb(235, 255, 255, 255),
-                qrCaptionColor = Color.rgb(17, 24, 39)
+                dividerColor = Color.argb(115, 255, 255, 255),
+                headerFill = Color.argb(68, 0, 0, 0),
+                qrBoxBg = Color.argb(238, 255, 255, 255),
+                qrCaptionColor = Color.rgb(15, 23, 42),
+                onAccentText = Color.rgb(15, 23, 42)
             )
         }
         return ThemePalette(
             theme = "dark",
             cardBg = Color.argb(cfg.bgAlpha.coerceIn(95, 242), 11, 19, 43),
             hasBorder = true,
-            borderColor = Color.argb(128, Color.red(rawAccent), Color.green(rawAccent), Color.blue(rawAccent)),
+            borderColor = Color.argb(145, Color.red(rawAccent), Color.green(rawAccent), Color.blue(rawAccent)),
             primaryText = Color.WHITE,
             secondaryText = Color.rgb(226, 232, 240),
-            mutedText = Color.rgb(148, 163, 184),
+            mutedText = Color.rgb(168, 181, 198),
             accent = rawAccent,
             noteColor = Color.rgb(253, 230, 138),
             envColor = Color.rgb(167, 243, 208),
             antiColor = Color.rgb(52, 211, 153),
-            dividerColor = Color.argb(46, 255, 255, 255),
-            headerFill = Color.argb(56, Color.red(rawAccent), Color.green(rawAccent), Color.blue(rawAccent)),
+            dividerColor = Color.argb(54, 255, 255, 255),
+            headerFill = Color.argb(64, Color.red(rawAccent), Color.green(rawAccent), Color.blue(rawAccent)),
             qrBoxBg = Color.argb(cfg.bgAlpha.coerceIn(145, 245), 11, 19, 43),
-            qrCaptionColor = if (cfg.antiTamperMode) Color.rgb(52, 211, 153) else rawAccent
+            qrCaptionColor = if (cfg.antiTamperMode) Color.rgb(52, 211, 153) else rawAccent,
+            onAccentText = Color.rgb(15, 23, 42)
         )
     }
 
@@ -1114,7 +1118,7 @@ object WatermarkRenderer {
 
     private fun applyCleanTextShadow(paint: Paint, pal: ThemePalette, scale: Float) {
         if (pal.theme == "clean") {
-            paint.setShadowLayer(8f * scale, 0f, 2f * scale, Color.argb(215, 0, 0, 0))
+            paint.setShadowLayer(12f * scale, 0f, 2.5f * scale, Color.argb(238, 0, 0, 0))
         } else {
             paint.clearShadowLayer()
         }
@@ -1363,7 +1367,7 @@ object WatermarkRenderer {
     }
 
     /**
-     * Style 1: 工程巡检卡片
+     * Style 1: 现代流式巡检卡片（左竖条 + 大时钟 + 胶囊标签，无内网格线）
      */
     private fun drawStyle1EngineeringCard(
         canvas: Canvas,
@@ -1374,156 +1378,173 @@ object WatermarkRenderer {
         cfg: WatermarkConfig
     ) {
         val pool = paintPool.get()!!
+        val pal = resolveThemePalette(cfg)
+        val accentColor = pal.accent
+        val isClean = pal.theme == "clean"
         val margin = 26f * scale
         val hasQr = cfg.showQrCode && cfg.hasValidCoords()
         val qrSpace = if (hasQr) 178f * scale else 0f
         val maxAllowedBoxW = if (isLandscape) (width * 0.62f) else (width - margin * 2 - qrSpace)
         val embedMiniMap = cfg.showMiniMap && cfg.miniMapPosition == 0 && cfg.hasValidCoords()
-        val mapSize = if (embedMiniMap) 160f * scale else 0f
-        val mapGap = if (embedMiniMap) 18f * scale else 0f
-        val padX = 22f * scale
+        val mapSize = if (embedMiniMap) 156f * scale else 0f
+        val mapGap = if (embedMiniMap) 16f * scale else 0f
+        val padX = 20f * scale
         val padY = 18f * scale
-        val lineGap = 35f * scale
-        val headerHeight = 44f * scale
+        val stripeW = 8f * scale
+        val stripeGap = 15f * scale
+        val lineGap = 33f * scale
+        val heroHeight = 56f * scale
 
         val boxW = maxAllowedBoxW.coerceIn(420f * scale, 840f * scale)
-        val textColLeftOffset = padX + mapSize + mapGap
-        val maxContentW = (boxW - textColLeftOffset - padX).coerceAtLeast(200f * scale)
+        val mainStartOffset = padX + stripeW + stripeGap + mapSize + mapGap
+        val maxContentW = (boxW - mainStartOffset - padX).coerceAtLeast(200f * scale)
 
-        pool.monoPaint.apply {
-            clearShadowLayer()
-            textSize = 22.5f * scale
-            color = Color.WHITE
-            typeface = TYPEFACE_MONO_BOLD
-            textAlign = Paint.Align.LEFT
+        data class FlowRow(val text: String, val color: Int, val size: Float, val mono: Boolean, val bold: Boolean, val step: Float)
+        val flowRows = mutableListOf<FlowRow>()
+        if (cfg.showLocation && cfg.shortPoi.isNotBlank()) {
+            pool.textPaint.textSize = 25f * scale
+            pool.textPaint.typeface = TYPEFACE_DEFAULT_BOLD
+            val wrapped = wrapTextToTwoLines(cfg.shortPoi, pool.textPaint, maxContentW)
+            wrapped.forEachIndexed { idx, part ->
+                if (part.isNotBlank()) {
+                    flowRows.add(FlowRow(part, if (idx == 0) pal.primaryText else pal.secondaryText, if (idx == 0) 25f * scale else 22f * scale, false, true, if (idx == 0) 36f * scale else 31f * scale))
+                }
+            }
         }
-
-        val lines = mutableListOf<Pair<String, String>>()
         if (cfg.showCoords) {
-            lines.add("经纬" to buildCoordString(cfg))
+            flowRows.add(FlowRow(buildCoordString(cfg), accentColor, (if (cfg.useDms) 19.5f else 21.5f) * scale, true, true, lineGap))
+        }
+        if (cfg.showAddress && cfg.address.isNotBlank()) {
+            flowRows.add(FlowRow(cfg.address, pal.secondaryText, 20.5f * scale, false, false, lineGap))
         }
         val envLine = buildEnvTelemetryLine(cfg)
         if (envLine.isNotEmpty()) {
-            lines.add("环境" to envLine)
-        }
-        if (cfg.showLocation && cfg.shortPoi.isNotBlank()) {
-            val locRaw = if (cfg.showAddress && cfg.address.isNotBlank()) "${cfg.shortPoi} (${cfg.address})" else cfg.shortPoi
-            val prefixW = pool.monoPaint.measureText("地点：")
-            val wrapped = wrapTextToTwoLines(locRaw, pool.monoPaint, maxContentW - prefixW)
-            if (wrapped.isNotEmpty()) {
-                lines.add("地点" to wrapped[0])
-                if (wrapped.size > 1 && wrapped[1].isNotBlank()) {
-                    lines.add("地址" to wrapped[1])
-                }
-            }
-        } else if (cfg.showAddress && cfg.address.isNotBlank()) {
-            lines.add("地点" to cfg.address)
-        }
-        if (cfg.showTime && cfg.timestamp.isNotBlank()) {
-            lines.add("时间" to "${cfg.timestamp} ${cfg.dateWeek.substringAfter(" ", "")}".trim())
+            flowRows.add(FlowRow(envLine, pal.envColor, 20.5f * scale, true, true, lineGap))
         }
         if (cfg.showNote && cfg.note.isNotBlank()) {
-            lines.add("备注" to cfg.note)
+            flowRows.add(FlowRow("备注：${cfg.note}", pal.noteColor, 21f * scale, false, true, lineGap))
         }
         if (cfg.antiTamperMode) {
             val antiVal = if (cfg.hasValidCoords()) {
-                "SHA256:${cfg.ensureAntiTamperSignature().take(12)} (${if (cfg.ntpSynced) "NTP真时" else "已锁"})"
+                "SHA256:${cfg.ensureAntiTamperSignature().take(12)} · ${if (cfg.ntpSynced) "权威授时" else "防伪已锁"}"
             } else "待定位锁定"
-            lines.add("验真" to antiVal)
+            flowRows.add(FlowRow(antiVal, pal.antiColor, 19.5f * scale, true, true, lineGap))
         }
-        if (lines.isEmpty()) {
-            lines.add("状态" to "高德 ${cfg.coordSystem} 零偏差已对齐")
+        if (flowRows.isEmpty()) {
+            flowRows.add(FlowRow("高德 ${cfg.coordSystem} 零偏差已对齐", pal.primaryText, 22f * scale, false, true, lineGap))
         }
 
-        val contentH = headerHeight + lines.size * lineGap
-        val boxH = padY * 2 + max(contentH, mapSize + (if (embedMiniMap) headerHeight else 0f))
+        val linesTotalH = flowRows.sumOf { it.step.toDouble() }.toFloat()
+        val contentH = heroHeight + max(linesTotalH, 28f * scale)
+        val boxH = padY * 2 + max(contentH, if (embedMiniMap) mapSize + 6f * scale else 0f)
         val boxLeft = if (cfg.bottomRight) (width - boxW - margin) else margin
         val boxTop = height - boxH - margin
 
-        val pal = resolveThemePalette(cfg)
-        val accentColor = pal.accent
-        val isClean = pal.theme == "clean"
         if (!isClean) {
             pool.fillPaint.shader = null
             pool.fillPaint.color = pal.cardBg
             pool.strokePaint.color = pal.borderColor
             pool.strokePaint.strokeWidth = 1.8f * scale
             pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
-            canvas.drawRoundRect(pool.rectF, 18f * scale, 18f * scale, pool.fillPaint)
-            canvas.drawRoundRect(pool.rectF, 18f * scale, 18f * scale, pool.strokePaint)
+            canvas.drawRoundRect(pool.rectF, 20f * scale, 20f * scale, pool.fillPaint)
+            canvas.drawRoundRect(pool.rectF, 20f * scale, 20f * scale, pool.strokePaint)
         }
 
+        // 左侧贯通彩色竖条
         pool.fillPaint.color = accentColor
-        pool.rectF.set(boxLeft + padX, boxTop + padY, boxLeft + padX + 7f * scale, boxTop + padY + 26f * scale)
-        canvas.drawRoundRect(pool.rectF, 3.5f * scale, 3.5f * scale, pool.fillPaint)
+        pool.rectF.set(boxLeft + padX, boxTop + padY, boxLeft + padX + stripeW, boxTop + boxH - padY)
+        canvas.drawRoundRect(pool.rectF, stripeW / 2f, stripeW / 2f, pool.fillPaint)
 
-        pool.textPaint.apply {
-            applyCleanTextShadow(this, pal, scale)
-            color = pal.primaryText
-            textSize = 25.5f * scale
-            typeface = TYPEFACE_DEFAULT_BOLD
-            textAlign = Paint.Align.LEFT
-        }
-        val titleText = cfg.customTitle.ifBlank { "现场点位核验" }
-        val badgeW = if (cfg.showCoordTag) 106f * scale else 0f
-        val maxTitleW = boxW - padX * 2 - badgeW - 24f * scale
-        canvas.drawText(ellipsizeToWidth(titleText, pool.textPaint, maxTitleW), boxLeft + padX + 15f * scale, boxTop + padY + 22f * scale, pool.textPaint)
-
-        if (cfg.showCoordTag) {
-            if (!isClean) {
-                pool.fillPaint.color = if (cfg.antiTamperMode) Color.argb(45, Color.red(pal.antiColor), Color.green(pal.antiColor), Color.blue(pal.antiColor)) else pal.headerFill
-                pool.rectF.set(boxLeft + boxW - padX - badgeW, boxTop + padY - 2f * scale, boxLeft + boxW - padX, boxTop + padY + 28f * scale)
-                canvas.drawRoundRect(pool.rectF, 8f * scale, 8f * scale, pool.fillPaint)
-            } else {
-                pool.rectF.set(boxLeft + boxW - padX - badgeW, boxTop + padY - 2f * scale, boxLeft + boxW - padX, boxTop + padY + 28f * scale)
-            }
-
-            pool.monoPaint.apply {
-                applyCleanTextShadow(this, pal, scale)
-                color = if (cfg.antiTamperMode) pal.antiColor else accentColor
-                textSize = 18.5f * scale
-                textAlign = Paint.Align.CENTER
-            }
-            val tagTxt = if (cfg.antiTamperMode) "防伪已锁" else cfg.coordSystem
-            canvas.drawText(tagTxt, pool.rectF.centerX(), boxTop + padY + 19.5f * scale, pool.monoPaint)
-        }
-
-        pool.strokePaint.color = pal.dividerColor
-        pool.strokePaint.strokeWidth = 1.2f * scale
-        val sepY = boxTop + padY + headerHeight - 8f * scale
-        canvas.drawLine(boxLeft + padX, sepY, boxLeft + boxW - padX, sepY, pool.strokePaint)
-
+        // 可选嵌入式地图框
+        val heroLeftX = boxLeft + padX + stripeW + stripeGap + (if (embedMiniMap) mapSize + mapGap else 0f)
         if (embedMiniMap) {
             drawVectorMiniMapBox(
                 canvas = canvas,
-                boxX = boxLeft + padX,
-                boxY = boxTop + padY + headerHeight,
+                boxX = boxLeft + padX + stripeW + stripeGap,
+                boxY = boxTop + (boxH - mapSize) / 2f,
                 boxSize = mapSize,
                 scale = scale,
                 cfg = cfg
             )
         }
 
-        val textStartX = boxLeft + textColLeftOffset
-        pool.monoPaint.textSize = 22f * scale
-        pool.monoPaint.textAlign = Paint.Align.LEFT
-        applyCleanTextShadow(pool.monoPaint, pal, scale)
-        lines.forEachIndexed { idx, (label, value) ->
-            val y = boxTop + padY + headerHeight + (idx + 0.78f) * lineGap
-            pool.monoPaint.color = pal.mutedText
-            val prefix = "$label："
-            canvas.drawText(prefix, textStartX, y, pool.monoPaint)
-            val lw = pool.monoPaint.measureText(prefix)
-            pool.monoPaint.color = when (label) {
-                "经纬" -> accentColor
-                "环境" -> pal.envColor
-                "备注" -> pal.noteColor
-                "验真" -> pal.antiColor
-                "时间", "地址" -> pal.secondaryText
-                else -> pal.primaryText
+        // 右上胶囊徽章（无内部横向分割线）
+        val pillW = if (cfg.showCoordTag || cfg.antiTamperMode) 104f * scale else 0f
+        val pillH = 30f * scale
+        val pillX = boxLeft + boxW - padX - pillW
+        val pillY = boxTop + padY + 4f * scale
+        if (pillW > 0f) {
+            val pillColor = if (cfg.antiTamperMode) pal.antiColor else accentColor
+            pool.rectF.set(pillX, pillY, pillX + pillW, pillY + pillH)
+            if (!isClean) {
+                pool.fillPaint.color = pillColor
+                canvas.drawRoundRect(pool.rectF, pillH / 2f, pillH / 2f, pool.fillPaint)
+            } else {
+                pool.strokePaint.color = pillColor
+                pool.strokePaint.strokeWidth = 1.6f * scale
+                canvas.drawRoundRect(pool.rectF, pillH / 2f, pillH / 2f, pool.strokePaint)
             }
-            val clippedVal = ellipsizeToWidth(value, pool.monoPaint, maxContentW - lw)
-            canvas.drawText(clippedVal, textStartX + lw, y, pool.monoPaint)
+            pool.monoPaint.apply {
+                clearShadowLayer()
+                color = if (isClean) pillColor else if (cfg.antiTamperMode) Color.rgb(15, 23, 42) else pal.onAccentText
+                textSize = 16.5f * scale
+                typeface = TYPEFACE_MONO_BOLD
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText(if (cfg.antiTamperMode) "防伪已锁" else cfg.coordSystem, pool.rectF.centerX(), pillY + 21f * scale, pool.monoPaint)
+        }
+
+        // 顶部 Hero 区：大时钟 + 标题/日期
+        var metaX = heroLeftX
+        if (cfg.showTime) {
+            pool.monoPaint.apply {
+                applyCleanTextShadow(this, pal, scale)
+                color = pal.primaryText
+                textSize = 44f * scale
+                typeface = TYPEFACE_MONO_BOLD
+                textAlign = Paint.Align.LEFT
+            }
+            canvas.drawText(cfg.timeHm, metaX, boxTop + padY + 38f * scale, pool.monoPaint)
+            metaX += pool.monoPaint.measureText(cfg.timeHm) + 14f * scale
+        }
+
+        val metaAvailW = (boxLeft + boxW - padX - pillW - 10f * scale - metaX).coerceAtLeast(60f * scale)
+        pool.textPaint.apply {
+            applyCleanTextShadow(this, pal, scale)
+            color = accentColor
+            textSize = 21f * scale
+            typeface = TYPEFACE_DEFAULT_BOLD
+            textAlign = Paint.Align.LEFT
+        }
+        canvas.drawText(
+            ellipsizeToWidth(cfg.customTitle.ifBlank { "现场点位核验" }, pool.textPaint, metaAvailW),
+            metaX,
+            boxTop + padY + 19f * scale,
+            pool.textPaint
+        )
+        if (cfg.showTime) {
+            pool.textPaint.color = pal.mutedText
+            pool.textPaint.textSize = 17.5f * scale
+            canvas.drawText(
+                ellipsizeToWidth(cfg.dateWeek, pool.textPaint, metaAvailW),
+                metaX,
+                boxTop + padY + 41f * scale,
+                pool.textPaint
+            )
+        }
+
+        // 流式正文（无边框线，疏朗易读）
+        var curY = boxTop + padY + heroHeight
+        flowRows.forEach { row ->
+            curY += row.step * 0.76f
+            val p = if (row.mono) pool.monoPaint else pool.textPaint
+            applyCleanTextShadow(p, pal, scale)
+            p.color = row.color
+            p.textSize = row.size
+            p.textAlign = Paint.Align.LEFT
+            p.typeface = if (row.mono) TYPEFACE_MONO_BOLD else if (row.bold) TYPEFACE_DEFAULT_BOLD else Typeface.DEFAULT
+            canvas.drawText(ellipsizeToWidth(row.text, p, maxContentW), heroLeftX, curY, p)
+            curY += row.step * 0.24f
         }
         pool.monoPaint.clearShadowLayer()
         pool.textPaint.clearShadowLayer()
@@ -1769,7 +1790,7 @@ object WatermarkRenderer {
     }
 
     /**
-     * Style 4: 外业标准台账
+     * Style 4: 外业标准台账（实色表头 + 严格十字表格线 + 表头列底纹）
      */
     private fun drawStyle4LedgerTable(
         canvas: Canvas,
@@ -1780,28 +1801,32 @@ object WatermarkRenderer {
         cfg: WatermarkConfig
     ) {
         val pool = paintPool.get()!!
+        val pal = resolveThemePalette(cfg)
+        val accentColor = pal.accent
+        val isClean = pal.theme == "clean"
         val margin = 26f * scale
+
         val rows = mutableListOf<Pair<String, String>>()
+        if (cfg.showTime) rows.add("记录时间" to "${cfg.timestamp} ${cfg.dateWeek.substringAfter(" ", "")}".trim())
+        if (cfg.showLocation) {
+            val locVal = if (cfg.showAddress && cfg.address.isNotBlank()) "${cfg.shortPoi} · ${cfg.address}" else cfg.shortPoi
+            rows.add("实拍点位" to locVal)
+        } else if (cfg.showAddress && cfg.address.isNotBlank()) {
+            rows.add("实拍点位" to cfg.address)
+        }
         if (cfg.showCoords) rows.add("经纬坐标" to buildCoordString(cfg))
         val envLine = buildEnvTelemetryLine(cfg)
         if (envLine.isNotEmpty()) rows.add("高程方位" to envLine)
-        if (cfg.showLocation) {
-            val locVal = if (cfg.showAddress && cfg.address.isNotBlank()) "${cfg.shortPoi} · ${cfg.address}" else cfg.shortPoi
-            rows.add("点位地址" to locVal)
-        } else if (cfg.showAddress && cfg.address.isNotBlank()) {
-            rows.add("点位地址" to cfg.address)
-        }
-        if (cfg.showTime) rows.add("记录时间" to "${cfg.timestamp} ${cfg.dateWeek.substringAfter(" ", "")}".trim())
         if (cfg.showNote && cfg.note.isNotBlank()) rows.add("现场备注" to cfg.note)
         if (cfg.antiTamperMode) {
             val antiVal = if (cfg.hasValidCoords()) {
-                "SHA256:${cfg.ensureAntiTamperSignature()} (${if (cfg.ntpSynced) "NTP" else "已锁"})"
+                "SHA256:${cfg.ensureAntiTamperSignature().take(16)} (${if (cfg.ntpSynced) "NTP" else "已锁"})"
             } else "待定位锁定"
             rows.add("防伪签名" to antiVal)
         }
-        if (rows.isEmpty()) rows.add("核验状态" to "高德GCJ-02已对齐")
+        if (rows.isEmpty()) rows.add("核验状态" to "高德${cfg.coordSystem}已对齐")
 
-        val headerH = 44f * scale
+        val headerH = 46f * scale
         val rowH = 39f * scale
         val hasQr = cfg.showQrCode && cfg.hasValidCoords()
         val qrSpace = if (hasQr) 178f * scale else 0f
@@ -1810,66 +1835,95 @@ object WatermarkRenderer {
         val boxH = headerH + rows.size * rowH
         val boxLeft = if (cfg.bottomRight) (width - boxW - margin) else margin
         val boxTop = height - boxH - margin
+        val colSplitX = boxLeft + 134f * scale
+        val radius = 6f * scale
 
-        val pal = resolveThemePalette(cfg)
-        val accentColor = pal.accent
-        val isClean = pal.theme == "clean"
         if (!isClean) {
+            val clipPath = Path().apply {
+                addRoundRect(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH, radius, radius, Path.Direction.CW)
+            }
+            val saved = canvas.save()
+            canvas.clipPath(clipPath)
             pool.fillPaint.shader = null
             pool.fillPaint.color = pal.cardBg
-            pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
-            canvas.drawRoundRect(pool.rectF, 14f * scale, 14f * scale, pool.fillPaint)
-
+            canvas.drawRect(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH, pool.fillPaint)
+            // 实色表头 + 左侧列底纹
+            pool.fillPaint.color = accentColor
+            canvas.drawRect(boxLeft, boxTop, boxLeft + boxW, boxTop + headerH, pool.fillPaint)
             pool.fillPaint.color = pal.headerFill
-            pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + headerH)
-            canvas.drawRoundRect(pool.rectF, 14f * scale, 14f * scale, pool.fillPaint)
+            canvas.drawRect(boxLeft, boxTop + headerH, colSplitX, boxTop + boxH, pool.fillPaint)
+            canvas.restoreToCount(saved)
 
             pool.strokePaint.color = pal.borderColor
             pool.strokePaint.strokeWidth = 2.0f * scale
             pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
-            canvas.drawRoundRect(pool.rectF, 14f * scale, 14f * scale, pool.strokePaint)
+            canvas.drawRoundRect(pool.rectF, radius, radius, pool.strokePaint)
+        } else {
+            pool.fillPaint.color = pal.headerFill
+            canvas.drawRect(boxLeft, boxTop, boxLeft + boxW, boxTop + headerH, pool.fillPaint)
         }
 
+        // 表头文字（实色条上用高对比 onAccentText）
+        val headerInk = if (isClean) pal.primaryText else pal.onAccentText
+        val rightTag = "[${if (cfg.antiTamperMode) "防伪台账" else cfg.coordSystem}]"
+        pool.monoPaint.apply {
+            if (isClean) applyCleanTextShadow(this, pal, scale) else clearShadowLayer()
+            color = headerInk
+            textSize = 18.5f * scale
+            typeface = TYPEFACE_MONO_BOLD
+            textAlign = Paint.Align.RIGHT
+        }
+        val tagW = pool.monoPaint.measureText(rightTag) + 16f * scale
+        canvas.drawText(rightTag, boxLeft + boxW - 14f * scale, boxTop + 30.5f * scale, pool.monoPaint)
+
         pool.textPaint.apply {
-            applyCleanTextShadow(this, pal, scale)
-            color = pal.primaryText
-            textSize = 23.5f * scale
+            if (isClean) applyCleanTextShadow(this, pal, scale) else clearShadowLayer()
+            color = headerInk
+            textSize = 23f * scale
             typeface = TYPEFACE_DEFAULT_BOLD
             textAlign = Paint.Align.LEFT
         }
-        val titleStr = "${cfg.customTitle.ifBlank { "外业定点巡检台账" }} · ${cfg.coordSystem}"
-        canvas.drawText(ellipsizeToWidth(titleStr, pool.textPaint, boxW - 28f * scale), boxLeft + 14f * scale, boxTop + 30f * scale, pool.textPaint)
+        canvas.drawText(
+            ellipsizeToWidth(cfg.customTitle.ifBlank { "外业定点巡检台账" }, pool.textPaint, boxW - tagW - 28f * scale),
+            boxLeft + 14f * scale,
+            boxTop + 31f * scale,
+            pool.textPaint
+        )
 
-        val colSplitX = boxLeft + 132f * scale
         pool.strokePaint.color = pal.dividerColor
-        pool.strokePaint.strokeWidth = 1.2f * scale
+        pool.strokePaint.strokeWidth = 1.3f * scale
         canvas.drawLine(boxLeft, boxTop + headerH, boxLeft + boxW, boxTop + headerH, pool.strokePaint)
         canvas.drawLine(colSplitX, boxTop + headerH, colSplitX, boxTop + boxH, pool.strokePaint)
 
-        pool.monoPaint.apply {
-            applyCleanTextShadow(this, pal, scale)
-            textSize = 21.5f * scale
-            typeface = TYPEFACE_MONO_BOLD
-            textAlign = Paint.Align.LEFT
-        }
+        pool.monoPaint.textAlign = Paint.Align.LEFT
         val maxValW = (boxLeft + boxW) - colSplitX - 22f * scale
-
         rows.forEachIndexed { i, (k, v) ->
             val topY = boxTop + headerH + i * rowH
             if (i > 0) {
                 canvas.drawLine(boxLeft, topY, boxLeft + boxW, topY, pool.strokePaint)
             }
-            val baselineY = topY + 27f * scale
-            pool.monoPaint.color = accentColor
-            canvas.drawText(k, boxLeft + 14f * scale, baselineY, pool.monoPaint)
-            pool.monoPaint.color = when (k) {
-                "现场备注" -> pal.noteColor
-                "高程方位" -> pal.envColor
-                "防伪签名" -> pal.antiColor
-                else -> pal.primaryText
+            val baselineY = topY + 26.5f * scale
+            pool.textPaint.apply {
+                applyCleanTextShadow(this, pal, scale)
+                color = accentColor
+                textSize = 19f * scale
+                typeface = TYPEFACE_DEFAULT_BOLD
             }
-            val clippedV = ellipsizeToWidth(v, pool.monoPaint, maxValW)
-            canvas.drawText(clippedV, colSplitX + 12f * scale, baselineY, pool.monoPaint)
+            canvas.drawText(k, boxLeft + 14f * scale, baselineY, pool.textPaint)
+
+            pool.monoPaint.apply {
+                applyCleanTextShadow(this, pal, scale)
+                textSize = (if (cfg.useDms) 19.5f else 21f) * scale
+                typeface = TYPEFACE_MONO_BOLD
+                color = when (k) {
+                    "经纬坐标" -> accentColor
+                    "现场备注" -> pal.noteColor
+                    "高程方位" -> pal.envColor
+                    "防伪签名" -> pal.antiColor
+                    else -> pal.primaryText
+                }
+            }
+            canvas.drawText(ellipsizeToWidth(v, pool.monoPaint, maxValW), colSplitX + 12f * scale, baselineY, pool.monoPaint)
         }
         pool.monoPaint.clearShadowLayer()
         pool.textPaint.clearShadowLayer()
@@ -1931,7 +1985,7 @@ object WatermarkRenderer {
         canvas.drawRoundRect(pool.rectF, 10f * scale, 10f * scale, pool.fillPaint)
         pool.textPaint.apply {
             clearShadowLayer()
-            color = Color.rgb(15, 23, 42)
+            color = pal.onAccentText
             textSize = 21f * scale
             typeface = TYPEFACE_DEFAULT_BOLD
             textAlign = Paint.Align.CENTER
@@ -1985,7 +2039,7 @@ object WatermarkRenderer {
     }
 
     /**
-     * Style 6: 执法取证双框核验单 (Synced with Mini Program v2.5.1)
+     * Style 6: 执法取证双栏印章审计卡 (Synced with Mini Program v2.5.1)
      */
     private fun drawStyle6EvidenceAudit(
         canvas: Canvas,
@@ -1998,90 +2052,178 @@ object WatermarkRenderer {
         val pool = paintPool.get()!!
         val pal = resolveThemePalette(cfg)
         val isClean = pal.theme == "clean"
+        val sealColor = if (cfg.antiTamperMode) pal.antiColor else pal.accent
         val margin = 26f * scale
         val hasQr = cfg.showQrCode && cfg.hasValidCoords()
         val qrSpace = if (hasQr) 178f * scale else 0f
         val maxAllowedW = if (isLandscape) (width * 0.56f) else (width - margin * 2 - qrSpace)
-        val boxW = maxAllowedW.coerceIn(420f * scale, 840f * scale)
-        val padX = 20f * scale
-        val headerH = 50f * scale
-        val lineGap = 34f * scale
+        val boxW = maxAllowedW.coerceIn(440f * scale, 840f * scale)
+        val padX = 16f * scale
+        val headerH = 46f * scale
+        val auditH = 38f * scale
+        val lineGap = 31f * scale
+        val leftColW = min(boxW * 0.34f, 236f * scale)
 
-        val rows = mutableListOf<Triple<String, String, Int>>()
-        if (cfg.showTime) rows.add(Triple("时间", "${cfg.timestamp} ${cfg.dateWeek.substringAfter(" ", "")}".trim(), pal.primaryText))
-        if (cfg.showCoords) rows.add(Triple("经纬", buildCoordString(cfg), pal.accent))
-        if (cfg.showLocation) {
-            val locVal = if (cfg.showAddress && cfg.address.isNotBlank()) "${cfg.shortPoi} · ${cfg.address}" else cfg.shortPoi
-            rows.add(Triple("地点", locVal, pal.primaryText))
-        }
+        val rightRows = mutableListOf<Triple<String, String, Int>>()
+        if (cfg.showLocation) rightRows.add(Triple("地点", cfg.shortPoi.ifBlank { "实拍点位" }, pal.primaryText))
+        if (cfg.showCoords) rightRows.add(Triple("经纬", buildCoordString(cfg), pal.accent))
+        if (cfg.showAddress && cfg.address.isNotBlank()) rightRows.add(Triple("详址", cfg.address, pal.secondaryText))
         val envLine = buildEnvTelemetryLine(cfg)
-        if (envLine.isNotEmpty()) rows.add(Triple("传感", envLine, pal.envColor))
-        if (cfg.showNote && cfg.note.isNotBlank()) rows.add(Triple("事项", cfg.note, pal.noteColor))
-        val antiLine = buildAntiTamperLine(cfg)
-        if (antiLine.isNotEmpty()) rows.add(Triple("存证", antiLine, pal.antiColor))
-        if (rows.isEmpty()) rows.add(Triple("核验", cfg.coordSystem, pal.primaryText))
+        if (envLine.isNotEmpty()) rightRows.add(Triple("传感", envLine, pal.envColor))
+        if (cfg.showNote && cfg.note.isNotBlank()) rightRows.add(Triple("事项", cfg.note, pal.noteColor))
+        if (rightRows.isEmpty()) rightRows.add(Triple("核验", cfg.shortPoi.ifBlank { cfg.coordSystem }, pal.primaryText))
 
-        val boxH = headerH + rows.size * lineGap + 22f * scale
+        val colsH = max(122f * scale, 22f * scale + rightRows.size * lineGap)
+        val boxH = headerH + colsH + auditH
         val boxLeft = if (cfg.bottomRight) (width - boxW - margin) else margin
         val boxTop = height - boxH - margin
+        val colSplitX = boxLeft + leftColW
+        val radius = 10f * scale
 
         if (!isClean) {
+            val clipPath = Path().apply {
+                addRoundRect(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH, radius, radius, Path.Direction.CW)
+            }
+            val saved = canvas.save()
+            canvas.clipPath(clipPath)
             pool.fillPaint.shader = null
             pool.fillPaint.color = pal.cardBg
-            pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
-            canvas.drawRoundRect(pool.rectF, 12f * scale, 12f * scale, pool.fillPaint)
-
+            canvas.drawRect(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH, pool.fillPaint)
             pool.fillPaint.color = pal.headerFill
-            pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + headerH)
-            canvas.drawRoundRect(pool.rectF, 12f * scale, 12f * scale, pool.fillPaint)
+            canvas.drawRect(boxLeft, boxTop, boxLeft + boxW, boxTop + headerH, pool.fillPaint)
+            canvas.drawRect(boxLeft, boxTop + boxH - auditH, boxLeft + boxW, boxTop + boxH, pool.fillPaint)
+            canvas.restoreToCount(saved)
 
-            pool.strokePaint.color = pal.borderColor
-            pool.strokePaint.strokeWidth = 2.4f * scale
+            // 外双框线
+            pool.strokePaint.color = sealColor
+            pool.strokePaint.strokeWidth = 2.2f * scale
             pool.rectF.set(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH)
-            canvas.drawRoundRect(pool.rectF, 12f * scale, 12f * scale, pool.strokePaint)
+            canvas.drawRoundRect(pool.rectF, radius, radius, pool.strokePaint)
+
+            pool.strokePaint.color = pal.dividerColor
+            pool.strokePaint.strokeWidth = 1.0f * scale
+            pool.rectF.set(boxLeft + 4f * scale, boxTop + 4f * scale, boxLeft + boxW - 4f * scale, boxTop + boxH - 4f * scale)
+            canvas.drawRoundRect(pool.rectF, 7f * scale, 7f * scale, pool.strokePaint)
+        } else {
+            pool.fillPaint.color = pal.headerFill
+            canvas.drawRect(boxLeft, boxTop, boxLeft + boxW, boxTop + headerH, pool.fillPaint)
+            canvas.drawRect(boxLeft, boxTop + boxH - auditH, boxLeft + boxW, boxTop + boxH, pool.fillPaint)
         }
 
-        val sealW = 108f * scale
-        val sealText = if (cfg.antiTamperMode) "防伪存证" else cfg.coordSystem
-        val sealColor = if (cfg.antiTamperMode) pal.antiColor else pal.accent
+        // 顶部警示圆点 + 标题 + [坐标系]
+        pool.fillPaint.color = sealColor
+        canvas.drawCircle(boxLeft + padX + 5f * scale, boxTop + headerH / 2f, 5f * scale, pool.fillPaint)
+
+        val rightCode = "[${cfg.coordSystem}]"
+        pool.monoPaint.apply {
+            applyCleanTextShadow(this, pal, scale)
+            color = sealColor
+            textSize = 18f * scale
+            typeface = TYPEFACE_MONO_BOLD
+            textAlign = Paint.Align.RIGHT
+        }
+        val codeW = pool.monoPaint.measureText(rightCode) + 16f * scale
+        canvas.drawText(rightCode, boxLeft + boxW - padX, boxTop + headerH * 0.65f, pool.monoPaint)
+
         pool.textPaint.apply {
             applyCleanTextShadow(this, pal, scale)
             color = pal.primaryText
-            textSize = 23.5f * scale
+            textSize = 22f * scale
             typeface = TYPEFACE_DEFAULT_BOLD
             textAlign = Paint.Align.LEFT
         }
         canvas.drawText(
-            ellipsizeToWidth(cfg.customTitle.ifBlank { "现场执法取证" }, pool.textPaint, boxW - padX * 2 - sealW - 14f * scale),
-            boxLeft + padX,
-            boxTop + 33f * scale,
+            ellipsizeToWidth(cfg.customTitle.ifBlank { "现场执法取证" }, pool.textPaint, boxW - padX * 2 - codeW - 18f * scale),
+            boxLeft + padX + 16f * scale,
+            boxTop + headerH * 0.67f,
             pool.textPaint
         )
 
+        // 中部十字分隔线
+        pool.strokePaint.color = pal.dividerColor
+        pool.strokePaint.strokeWidth = 1.1f * scale
+        canvas.drawLine(boxLeft, boxTop + headerH, boxLeft + boxW, boxTop + headerH, pool.strokePaint)
+        canvas.drawLine(colSplitX, boxTop + headerH, colSplitX, boxTop + headerH + colsH, pool.strokePaint)
+        canvas.drawLine(boxLeft, boxTop + headerH + colsH, boxLeft + boxW, boxTop + headerH + colsH, pool.strokePaint)
+
+        // 左栏：大时钟 + 日期 + 双框印章
+        val leftCenterX = boxLeft + leftColW / 2f
+        if (cfg.showTime) {
+            pool.monoPaint.apply {
+                applyCleanTextShadow(this, pal, scale)
+                color = pal.primaryText
+                textSize = 38f * scale
+                typeface = TYPEFACE_MONO_BOLD
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText(cfg.timeHm, leftCenterX, boxTop + headerH + 42f * scale, pool.monoPaint)
+
+            val dateStr = cfg.timestamp.substringBefore(" ", "")
+            val weekStr = cfg.dateWeek.substringAfter(" ", "")
+            pool.textPaint.apply {
+                applyCleanTextShadow(this, pal, scale)
+                color = pal.secondaryText
+                textSize = 16f * scale
+                typeface = TYPEFACE_DEFAULT_BOLD
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText("$dateStr $weekStr".trim(), leftCenterX, boxTop + headerH + 64f * scale, pool.textPaint)
+        }
+
+        val stampW = min(leftColW - 22f * scale, 138f * scale)
+        val stampH = 32f * scale
+        val stampX = leftCenterX - stampW / 2f
+        val stampY = boxTop + headerH + colsH - stampH - 14f * scale
         pool.strokePaint.color = sealColor
-        pool.strokePaint.strokeWidth = 1.4f * scale
-        pool.rectF.set(boxLeft + boxW - padX - sealW, boxTop + 10f * scale, boxLeft + boxW - padX, boxTop + 40f * scale)
-        canvas.drawRoundRect(pool.rectF, 6f * scale, 6f * scale, pool.strokePaint)
-        pool.monoPaint.apply {
+        pool.strokePaint.strokeWidth = 1.6f * scale
+        pool.rectF.set(stampX, stampY, stampX + stampW, stampY + stampH)
+        canvas.drawRoundRect(pool.rectF, 4f * scale, 4f * scale, pool.strokePaint)
+        pool.strokePaint.strokeWidth = 0.8f * scale
+        pool.rectF.set(stampX + 3f * scale, stampY + 3f * scale, stampX + stampW - 3f * scale, stampY + stampH - 3f * scale)
+        canvas.drawRoundRect(pool.rectF, 3f * scale, 3f * scale, pool.strokePaint)
+        pool.textPaint.apply {
             applyCleanTextShadow(this, pal, scale)
             color = sealColor
             textSize = 16.5f * scale
+            typeface = TYPEFACE_DEFAULT_BOLD
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText(sealText, pool.rectF.centerX(), boxTop + 30.5f * scale, pool.monoPaint)
+        canvas.drawText(if (cfg.antiTamperMode) "防伪已锁" else "现场取证", leftCenterX, stampY + 21.5f * scale, pool.textPaint)
 
-        pool.monoPaint.textAlign = Paint.Align.LEFT
-        pool.monoPaint.textSize = (if (cfg.useDms) 19.5f else 21f) * scale
-        val maxContentW = (boxW - padX * 2).coerceAtLeast(120f * scale)
-        rows.forEachIndexed { idx, (label, value, col) ->
-            val y = boxTop + headerH + 8f * scale + (idx + 0.72f) * lineGap
+        // 右栏：取证字段行
+        val rightStartX = colSplitX + 14f * scale
+        val maxRightW = (boxLeft + boxW - rightStartX - padX).coerceAtLeast(100f * scale)
+        pool.monoPaint.apply {
+            applyCleanTextShadow(this, pal, scale)
+            textAlign = Paint.Align.LEFT
+            textSize = (if (cfg.useDms) 18.5f else 20f) * scale
+            typeface = TYPEFACE_MONO_BOLD
+        }
+        rightRows.forEachIndexed { idx, (label, value, col) ->
+            val y = boxTop + headerH + 12f * scale + (idx + 0.72f) * lineGap
             val prefix = "$label："
             pool.monoPaint.color = pal.mutedText
-            canvas.drawText(prefix, boxLeft + padX, y, pool.monoPaint)
+            canvas.drawText(prefix, rightStartX, y, pool.monoPaint)
             val pw = pool.monoPaint.measureText(prefix)
             pool.monoPaint.color = col
-            canvas.drawText(ellipsizeToWidth(value, pool.monoPaint, maxContentW - pw), boxLeft + padX + pw, y, pool.monoPaint)
+            canvas.drawText(ellipsizeToWidth(value, pool.monoPaint, maxRightW - pw), rightStartX + pw, y, pool.monoPaint)
         }
+
+        // 底部审计指纹条
+        val antiLine = buildAntiTamperLine(cfg)
+        val auditText = if (antiLine.isNotEmpty()) antiLine else "高德标准存证 · ${cfg.timestamp}"
+        pool.monoPaint.apply {
+            applyCleanTextShadow(this, pal, scale)
+            color = if (antiLine.isNotEmpty()) pal.antiColor else pal.secondaryText
+            textSize = 17.5f * scale
+            textAlign = Paint.Align.LEFT
+        }
+        canvas.drawText(
+            ellipsizeToWidth(auditText, pool.monoPaint, boxW - padX * 2),
+            boxLeft + padX,
+            boxTop + boxH - 12f * scale,
+            pool.monoPaint
+        )
         pool.monoPaint.clearShadowLayer()
         pool.textPaint.clearShadowLayer()
     }

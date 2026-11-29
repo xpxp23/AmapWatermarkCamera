@@ -139,6 +139,9 @@ Page({
     countdownRemaining: 0,
     shutterFlashVisible: false,
     zoomRatio: 1.0,
+    maxZoom: 5.0,
+    activeZoomChipVal: 1.0,
+    zoomHudText: '',
     zoomSteps: [
       { val: 1.0, label: '1x' },
       { val: 1.5, label: '1.5x' },
@@ -308,10 +311,26 @@ Page({
     }, 650);
   },
 
-  onCameraInitDone() {
-    if (!this.data.cameraReady) {
-      this.setData({ cameraReady: true });
+  onCameraInitDone(e) {
+    const rawMax = e && e.detail ? Number(e.detail.maxZoom) : NaN;
+    const maxZoom = !isNaN(rawMax) && rawMax >= 1.2 ? Math.min(10, Math.round(rawMax * 10) / 10) : 5.0;
+    const zoomSteps = [
+      { val: 1.0, label: '1x' },
+      { val: 1.5, label: '1.5x' },
+      { val: 2.0, label: '2x' },
+      { val: 3.0, label: '3x' }
+    ].filter(step => step.val <= maxZoom + 0.05);
+    if (zoomSteps.length === 0) {
+      zoomSteps.push({ val: 1.0, label: '1x' });
     }
+    const clampedZoom = Math.min(maxZoom, Math.max(1.0, Number(this.data.zoomRatio) || 1.0));
+    this.setData({
+      maxZoom,
+      zoomSteps,
+      zoomRatio: clampedZoom,
+      activeZoomChipVal: this.findNearestZoomChip(clampedZoom, zoomSteps),
+      cameraReady: true
+    });
     this.runDeferredStartupTasks();
   },
 
@@ -1073,16 +1092,168 @@ Page({
     });
   },
 
-  // ==================== 取景器手势：点击对焦 & 左右轻滑切换模板 ====================
+  // ==================== 取景器手势：双指缩放 & 点击对焦 & 左右轻滑切换模板 ====================
+  findNearestZoomChip(zoom, customSteps) {
+    const steps = customSteps || this.data.zoomSteps || [{ val: 1.0, label: '1x' }];
+    let bestVal = steps[0].val;
+    let bestDiff = Infinity;
+    for (let i = 0; i < steps.length; i++) {
+      const diff = Math.abs(steps[i].val - zoom);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestVal = steps[i].val;
+      }
+    }
+    return bestVal;
+  },
+
+  clampCameraZoom(z) {
+    const maxZ = Number(this.data.maxZoom) || 5.0;
+    return Math.min(maxZ, Math.max(1.0, Number(z) || 1.0));
+  },
+
+  showZoomHud(z) {
+    if (this._zoomHudTimer) clearTimeout(this._zoomHudTimer);
+    const rounded = Math.round(z * 10) / 10;
+    const text = (rounded % 1 === 0 ? rounded.toFixed(0) : rounded.toFixed(1)) + 'x';
+    if (this.data.zoomHudText !== text) {
+      this.setData({ zoomHudText: text });
+    }
+    this._zoomHudTimer = setTimeout(() => {
+      this.setData({ zoomHudText: '' });
+    }, 1050);
+  },
+
+  applyCameraZoom(targetZoom, options) {
+    const opts = options || {};
+    const clamped = this.clampCameraZoom(targetZoom);
+    const smoothZoom = Number(clamped.toFixed(2));
+    const displayZoom = Math.round(clamped * 10) / 10;
+    const nearestChip = this.findNearestZoomChip(displayZoom);
+    const onDone = () => {
+      const patch = {};
+      if (this.data.zoomRatio !== displayZoom) patch.zoomRatio = displayZoom;
+      if (this.data.activeZoomChipVal !== nearestChip) patch.activeZoomChipVal = nearestChip;
+      if (Object.keys(patch).length > 0) {
+        this.setData(patch);
+      }
+      if (opts.showHud !== false) {
+        this.showZoomHud(displayZoom);
+      }
+    };
+    try {
+      const camCtx = wx.createCameraContext();
+      if (camCtx && typeof camCtx.setZoom === 'function') {
+        this._lastZoomSent = smoothZoom;
+        camCtx.setZoom({
+          zoom: smoothZoom,
+          success: () => {
+            onDone();
+          },
+          fail: () => {
+            if (opts.toastOnFail) {
+              wx.showToast({ title: '当前镜头不支持该变焦倍率', icon: 'none' });
+            }
+          }
+        });
+        return true;
+      }
+    } catch (err) {}
+    if (opts.toastOnFail) {
+      wx.showToast({ title: '当前设备暂不支持变焦调节', icon: 'none' });
+    }
+    return false;
+  },
+
+  onZoomRailTouch() {
+    this._zoomRailTouchTs = Date.now();
+  },
+
   onViewfinderTouchStart(e) {
+    if (
+      this.data.showPoiModal ||
+      this.data.showWmModal ||
+      this.data.showSettings ||
+      this.data.sharedBannerVisible
+    ) {
+      return;
+    }
+    if (e.touches && e.touches.length >= 2) {
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const dx = t0.clientX - t1.clientX;
+      const dy = t0.clientY - t1.clientY;
+      this._isPinching = true;
+      this._pinchStartDist = Math.max(24, Math.sqrt(dx * dx + dy * dy));
+      this._pinchStartZoom = Number(this.data.zoomRatio) || 1.0;
+      this._pinchLastApplyTs = 0;
+      this._pinchPendingZoom = this._pinchStartZoom;
+      return;
+    }
+    if (this._zoomRailTouchTs && Date.now() - this._zoomRailTouchTs < 150) {
+      return;
+    }
     const touch = e.touches && e.touches[0];
     if (!touch) return;
+    this._isPinching = false;
     this._touchStartX = touch.clientX;
     this._touchStartY = touch.clientY;
     this._touchStartTime = Date.now();
   },
 
+  onViewfinderTouchMove(e) {
+    if (!e.touches || e.touches.length < 2) return;
+    if (
+      this.data.showPoiModal ||
+      this.data.showWmModal ||
+      this.data.showSettings ||
+      this.data.sharedBannerVisible
+    ) {
+      return;
+    }
+    const t0 = e.touches[0];
+    const t1 = e.touches[1];
+    const dist = Math.sqrt(
+      Math.pow(t0.clientX - t1.clientX, 2) + Math.pow(t0.clientY - t1.clientY, 2)
+    );
+    if (!this._isPinching || !this._pinchStartDist) {
+      this._isPinching = true;
+      this._pinchStartDist = Math.max(24, dist);
+      this._pinchStartZoom = Number(this.data.zoomRatio) || 1.0;
+      this._pinchLastApplyTs = 0;
+      this._pinchPendingZoom = this._pinchStartZoom;
+      return;
+    }
+    const scaleRatio = dist / Math.max(24, this._pinchStartDist);
+    const nextZoom = this.clampCameraZoom(this._pinchStartZoom * scaleRatio);
+    this._pinchPendingZoom = nextZoom;
+    const now = Date.now();
+    if (
+      !this._pinchLastApplyTs ||
+      (now - this._pinchLastApplyTs >= 48 && Math.abs(nextZoom - (this._lastZoomSent || 1.0)) >= 0.04)
+    ) {
+      this._pinchLastApplyTs = now;
+      this.applyCameraZoom(nextZoom, { showHud: true, toastOnFail: false });
+    }
+  },
+
   onViewfinderTouchEnd(e) {
+    if (this._isPinching) {
+      if (!e.touches || e.touches.length < 2) {
+        this._isPinching = false;
+        this._lastPinchEndTs = Date.now();
+        if (typeof this._pinchPendingZoom === 'number') {
+          this.applyCameraZoom(this._pinchPendingZoom, { showHud: true, toastOnFail: false });
+        }
+      }
+      return;
+    }
+    if (
+      (this._lastPinchEndTs && Date.now() - this._lastPinchEndTs < 220) ||
+      (this._zoomRailTouchTs && Date.now() - this._zoomRailTouchTs < 250)
+    ) {
+      return;
+    }
     if (
       this.data.showPoiModal ||
       this.data.showWmModal ||
@@ -1108,6 +1279,13 @@ Page({
     // 轻点显示对焦框反馈
     if (dt < 260 && Math.abs(dx) < 12 && Math.abs(dy) < 12) {
       this.showFocusReticle(touch.clientX, touch.clientY);
+    }
+  },
+
+  onViewfinderTouchCancel() {
+    if (this._isPinching) {
+      this._isPinching = false;
+      this._lastPinchEndTs = Date.now();
     }
   },
 
@@ -1463,24 +1641,8 @@ Page({
   },
 
   selectZoomRatio(e) {
-    const nextZoom = Number(e.currentTarget.dataset.zoom) || 1.0;
-    if (nextZoom === this.data.zoomRatio) return;
-    try {
-      const camCtx = wx.createCameraContext();
-      if (camCtx && typeof camCtx.setZoom === 'function') {
-        camCtx.setZoom({
-          zoom: nextZoom,
-          success: () => {
-            this.setData({ zoomRatio: nextZoom });
-          },
-          fail: () => {
-            wx.showToast({ title: '当前镜头不支持该变焦倍率', icon: 'none' });
-          }
-        });
-        return;
-      }
-    } catch (err) {}
-    wx.showToast({ title: '当前设备暂不支持变焦调节', icon: 'none' });
+    const rawZoom = Number(e.currentTarget.dataset.zoom) || 1.0;
+    this.applyCameraZoom(rawZoom, { showHud: true, toastOnFail: true });
   },
 
   cycleFlashMode() {
@@ -1496,7 +1658,9 @@ Page({
   flipCamera() {
     this.setData({
       devicePosition: this.data.devicePosition === 'back' ? 'front' : 'back',
-      zoomRatio: 1.0
+      zoomRatio: 1.0,
+      activeZoomChipVal: 1.0,
+      zoomHudText: ''
     });
   },
 

@@ -28,7 +28,9 @@
       class="viewfinder-stage {{aspectMode === '3:4' ? 'ratio-3-4' : ''}}"
       style="{{aspectMode === '3:4' && vf34HeightPx > 0 ? 'width:' + vf34WidthPx + 'px;height:' + vf34HeightPx + 'px;' : ''}}"
       bindtouchstart="onViewfinderTouchStart"
+      bindtouchmove="onViewfinderTouchMove"
       bindtouchend="onViewfinderTouchEnd"
+      bindtouchcancel="onViewfinderTouchCancel"
     >
       <camera
         wx:if="{{pageActive}}"
@@ -96,12 +98,15 @@
           </block>
         </view>
 
-        <!-- 镜头右侧半透明变焦切换条（贴合主流相机单手操控） -->
-        <view wx:if="{{!showWmModal}}" class="lens-zoom-rail" catchtouchstart="noop" catchtouchend="noop" catchtap="noop">
+        <!-- 双指/点按变焦实时 HUD 提示 -->
+        <view wx:if="{{zoomHudText}}" class="zoom-hud-pill">{{zoomHudText}}</view>
+
+        <!-- 镜头右侧半透明变焦切换条（无 backdrop-filter/transform，确保 <camera> 同层可点击） -->
+        <view wx:if="{{!showWmModal}}" class="lens-zoom-rail" bindtouchstart="onZoomRailTouch" bindtouchend="onZoomRailTouch">
           <view
             wx:for="{{zoomSteps}}"
             wx:key="val"
-            class="lens-zoom-chip {{zoomRatio === item.val ? 'active' : ''}}"
+            class="lens-zoom-chip {{activeZoomChipVal === item.val ? 'active' : ''}}"
             data-zoom="{{item.val}}"
             catchtap="selectZoomRatio"
           >{{item.label}}</view>
@@ -483,15 +488,17 @@
                     <view wx:if="{{showCoords}}" class="mini-0-coord {{cardTheme}}" style="border-color: {{cardTheme === 'clean' ? 'transparent' : accentHex}}; color: {{cardTheme === 'light' ? '#0284c7' : (cardTheme === 'clean' ? '#ffffff' : accentHex)}};">{{liveCoordShort}}</view>
                   </view>
 
-                  <!-- 缩略图 1：工程巡检卡片 -->
-                  <view wx:elif="{{item.id === 1}}" class="mini-wm mini-1 {{cardTheme}}" style="border-color: {{cardTheme === 'clean' ? 'transparent' : accentHex}};">
-                    <view class="mini-1-hd">
-                      <view class="mini-1-dot" style="background-color: {{accentHex}};"></view>
-                      <text class="mini-1-title">{{customTitle}}</text>
+                  <!-- 缩略图 1：现代流式巡检卡片（左竖条 + 大时钟 + 胶囊标签） -->
+                  <view wx:elif="{{item.id === 1}}" class="mini-wm mini-1 mini-1-flow {{cardTheme}}" style="border-color: {{cardTheme === 'clean' ? 'transparent' : accentHex}};">
+                    <view class="mini-1-stripe" style="background-color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};"></view>
+                    <view class="mini-1-body">
+                      <view class="mini-1-hero">
+                        <text wx:if="{{showTime}}" class="mini-1-hm">{{liveTimeHm}}</text>
+                        <text class="mini-1-pill" style="background-color: {{cardTheme === 'clean' ? 'transparent' : (cardTheme === 'light' ? '#0284c7' : accentHex)}}; color: {{cardTheme === 'clean' ? accentHex : (cardTheme === 'light' ? '#ffffff' : '#0f172a')}}; border-color: {{cardTheme === 'clean' ? accentHex : 'transparent'}};">{{coordSys}}</text>
+                      </view>
+                      <view wx:if="{{showLoc}}" class="mini-1-line">{{shortPoi}}</view>
+                      <view wx:if="{{showCoords}}" class="mini-1-line" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">{{liveCoordShort}}</view>
                     </view>
-                    <view wx:if="{{showCoords}}" class="mini-1-line" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">经纬：{{liveCoordShort}}</view>
-                    <view wx:if="{{showLoc}}" class="mini-1-line">点位：{{shortPoi}}</view>
-                    <view wx:if="{{showTime}}" class="mini-1-line muted">时间：{{liveDateStr}} {{liveTimeHm}}</view>
                   </view>
 
                   <!-- 缩略图 2：经纬网格测绘 -->
@@ -520,33 +527,36 @@
                     </view>
                   </view>
 
-                  <!-- 缩略图 4：外业标准台账 -->
-                  <view wx:elif="{{item.id === 4}}" class="mini-wm mini-4 {{cardTheme}}" style="border-color: {{cardTheme === 'clean' ? 'transparent' : accentHex}};">
-                    <view class="mini-4-hd">{{customTitle}}</view>
-                    <view wx:if="{{showCoords}}" class="mini-4-row"><text class="mini-4-k" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">坐标</text><text class="mini-4-v">{{liveCoordShort}}</text></view>
+                  <!-- 缩略图 4：外业标准台账（实色表头 + 严格表格） -->
+                  <view wx:elif="{{item.id === 4}}" class="mini-wm mini-4 {{cardTheme}}" style="border-color: {{cardTheme === 'clean' ? 'transparent' : (cardTheme === 'light' ? '#0284c7' : accentHex)}};">
+                    <view class="mini-4-hd" style="background-color: {{cardTheme === 'clean' ? 'rgba(0,0,0,0.45)' : (cardTheme === 'light' ? '#0284c7' : accentHex)}}; color: {{cardTheme === 'clean' ? '#ffffff' : (cardTheme === 'light' ? '#ffffff' : '#0f172a')}};">{{customTitle}}</view>
                     <view wx:if="{{showLoc}}" class="mini-4-row"><text class="mini-4-k" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">点位</text><text class="mini-4-v">{{shortPoi}}</text></view>
-                    <view wx:if="{{showTime}}" class="mini-4-row"><text class="mini-4-k" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">时间</text><text class="mini-4-v">{{liveDateStr}} {{liveTimeHm}}</text></view>
+                    <view wx:if="{{showCoords}}" class="mini-4-row"><text class="mini-4-k" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">坐标</text><text class="mini-4-v">{{liveCoordShort}}</text></view>
                   </view>
 
                   <!-- 缩略图 5：工地考勤打卡 -->
                   <view wx:elif="{{item.id === 5}}" class="mini-wm mini-5 {{cardTheme}}" style="border-color: {{cardTheme === 'clean' ? 'transparent' : accentHex}};">
                     <view class="mini-5-top">
-                      <text class="mini-5-badge" style="background-color: {{accentHex}};">打卡</text>
+                      <text class="mini-5-badge" style="background-color: {{cardTheme === 'light' ? '#0284c7' : accentHex}}; color: {{cardTheme === 'light' ? '#ffffff' : '#0f172a'}};">打卡</text>
                       <text wx:if="{{showTime}}" class="mini-5-hm">{{liveTimeHm}}</text>
                     </view>
                     <view wx:if="{{showLoc}}" class="mini-1-line">地点：{{shortPoi}}</view>
                     <view wx:if="{{showCoords}}" class="mini-1-line" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">{{liveCoordShort}}</view>
                   </view>
 
-                  <!-- 缩略图 6：执法取证核验单 -->
-                  <view wx:elif="{{item.id === 6}}" class="mini-wm mini-6 {{cardTheme}}" style="border-color: {{cardTheme === 'clean' ? 'transparent' : accentHex}};">
-                    <view class="mini-6-hd">
-                      <text class="mini-6-t">{{customTitle}}</text>
-                      <text class="mini-6-s" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}}; border-color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">存证</text>
+                  <!-- 缩略图 6：执法取证双栏印章审计卡 -->
+                  <view wx:elif="{{item.id === 6}}" class="mini-wm mini-6 {{cardTheme}}" style="border-color: {{cardTheme === 'clean' ? 'transparent' : '#10b981'}};">
+                    <view class="mini-6-cols">
+                      <view class="mini-6-l">
+                        <text class="mini-6-hm">{{liveTimeHm}}</text>
+                        <text class="mini-6-s" style="color: {{cardTheme === 'light' ? '#047857' : '#34d399'}}; border-color: {{cardTheme === 'light' ? '#047857' : '#34d399'}};">取证</text>
+                      </view>
+                      <view class="mini-6-r">
+                        <view wx:if="{{showLoc}}" class="mini-1-line">{{shortPoi}}</view>
+                        <view wx:if="{{showCoords}}" class="mini-1-line" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">{{liveCoordShort}}</view>
+                      </view>
                     </view>
-                    <view wx:if="{{showTime}}" class="mini-1-line muted">{{liveDateStr}} {{liveTimeHm}}</view>
-                    <view wx:if="{{showLoc}}" class="mini-1-line">点位：{{shortPoi}}</view>
-                    <view wx:if="{{showCoords}}" class="mini-1-line" style="color: {{cardTheme === 'light' ? '#0284c7' : accentHex}};">{{liveCoordShort}}</view>
+                    <view class="mini-6-audit" style="color: {{cardTheme === 'light' ? '#047857' : '#34d399'}};">SHA256:8F4A... 权威核验</view>
                   </view>
 
                   <!-- 缩略图 7：极简角落角标 -->
